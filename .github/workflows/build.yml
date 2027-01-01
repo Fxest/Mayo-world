@@ -4,11 +4,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 objects, which actions/checkout@v4 cannot fetch.
+      - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "9.9.1" }
-      - run: gradle testDebugUnitTest assembleDebug --stacktrace
+      - run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee build.log
+      - if: failure()
+        run: |
+          [ -f build.log ] && echo "::error::$(grep -E -A6 '^e: |What went wrong|error:' build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
       - uses: actions/upload-artifact@v4
         with: { name: mayo-debug-apk, path: app/build/outputs/apk/debug/*.apk }
