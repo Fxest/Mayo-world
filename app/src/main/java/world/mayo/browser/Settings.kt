@@ -1,5 +1,7 @@
 package world.mayo.browser
 
+import androidx.compose.foundation.layout.ime
+
 import android.content.*
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -88,7 +90,7 @@ fun Root(vm: BrowserViewModel, window: Window) {
     LaunchedEffect(s.autoScale, s.font) { vm.tabs.forEach { t -> t.web?.let(vm::applySettings) } }
     MaterialTheme(if (dark) darkMayo else lightMayo) {
         Surface(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalGlass provides s.glass, LocalDensity provides density, LocalHaptics provides s.haptics) {
+            CompositionLocalProvider(LocalGlass provides s.glass, LocalDensity provides density, LocalHaptics provides s.haptics, LocalAnim provides s.anim) {
                 val family = listOf(FontFamily.Default, FontFamily.Serif, FontFamily.Monospace)[s.family]
                 ProvideTextStyle(TextStyle(fontFamily = family)) { Browser(vm) }
             }
@@ -97,7 +99,7 @@ fun Root(vm: BrowserViewModel, window: Window) {
 }
 
 @Composable
-fun BoxScope.Overlays(haze: HazeState, store: Store, edges: Boolean, visible: Boolean, tabs: Int, actions: List<Action>) {
+fun BoxScope.Overlays(haze: HazeState, store: Store, edges: Boolean, visible: Boolean, web: Boolean, tabs: Int, actions: List<Action>) {
     val bg = MaterialTheme.colorScheme.background
     if (store.blur && store.progressive && edges) {
         listOf(Alignment.TopCenter to (1f to 0f), Alignment.BottomCenter to (0f to 1f)).forEach { (side, fade) ->
@@ -109,9 +111,9 @@ fun BoxScope.Overlays(haze: HazeState, store: Store, edges: Boolean, visible: Bo
             })
         }
     }
-    AnimatedVisibility(visible || !store.floating, Modifier.align(Alignment.BottomCenter),
+    AnimatedVisibility((visible || !store.floating) && WindowInsets.ime.getBottom(LocalDensity.current) == 0, Modifier.align(Alignment.BottomCenter),
         enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-        NavBar(haze, store.blur, store.floating, tabs, actions)
+        NavBar(haze, store.blur && !web, store.floating, tabs, actions)
     }
 }
 

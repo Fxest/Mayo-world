@@ -54,7 +54,7 @@ private fun Grid(items: List<Action>, columns: Int, icon: @Composable (Int, Acti
     items.chunked(columns).forEachIndexed { r, row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
             row.forEachIndexed { i, a ->
-                Column(Modifier.weight(1f).alpha(if (a.enabled) 1f else .35f).clickable(enabled = a.enabled) { buzz(); a.run() },
+                Column(Modifier.weight(1f).bounce().alpha(if (a.enabled) 1f else .35f).clickable(enabled = a.enabled) { buzz(); a.run() },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     icon(r * columns + i, a)
                     Text(a.label, Modifier.padding(top = 6.dp), fontSize = 12.sp, textAlign = TextAlign.Center,
@@ -113,12 +113,12 @@ fun BoxScope.GlassMenu(haze: HazeState, blur: Boolean, main: List<Action>, page:
     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .45f)).clickable(onClick = dismiss))
     Column(
         Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().clip(shape)
-            .hazeEffect(haze) {
+            .then(if (!blur) Modifier.background(colors.surfaceVariant.copy(alpha = .97f)) else Modifier.hazeEffect(haze) {
                 blurEnabled = blur
                 blurRadius = 30.dp
                 backgroundColor = colors.background
                 tints = listOf(HazeTint(colors.surfaceVariant.copy(alpha = .72f)))
-            }
+            })
             .border(1.dp, colors.onSurface.copy(alpha = .16f), shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 8.dp, vertical = 18.dp)
     ) {

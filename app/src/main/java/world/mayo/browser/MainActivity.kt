@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.DownloadManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -86,9 +88,12 @@ fun Browser(vm: BrowserViewModel) {
     var find by remember { mutableStateOf<String?>(null) }
     var full by remember { mutableStateOf(false) }
     val activity = LocalView.current.context as Activity
-    LaunchedEffect(full) {
+    LaunchedEffect(full, store.statusBar) {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            if (!store.statusBar) bars.hide(WindowInsetsCompat.Type.statusBars())
+        }
     }
     var confirmClear by remember { mutableStateOf(false) }
     var text by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
@@ -108,6 +113,14 @@ fun Browser(vm: BrowserViewModel) {
             find != null -> closeFind()
             else -> tab.web?.goBack()
         }
+    }
+
+    // Never blur over the WebView: re-rendering it every scroll frame flickers.
+    val onWeb = !tab.home && panel == null
+    val appear = remember { Animatable(1f) }
+    LaunchedEffect(panel) {
+        vm.tabs.forEach { t -> t.web?.let(vm::applySettings) }
+        if (panel != null && store.anim) { appear.snapTo(0f); appear.animateTo(1f) } else appear.snapTo(1f)
     }
 
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -137,10 +150,18 @@ fun Browser(vm: BrowserViewModel) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
               Box(Modifier.fillMaxSize().padding(bottom = if (store.floating) 0.dp else 70.dp)
-                  .hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
+                  .then(if (onWeb) Modifier else Modifier.hazeSource(haze)).background(MaterialTheme.colorScheme.background)
+                  .then(if (panel != null) Modifier.graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 80f } else Modifier)) {
                 val pad = PaddingValues(12.dp, 12.dp, 12.dp, 120.dp)
                 when {
-                    panel == "tabs" -> TabCards(vm) { panel = null }
+                    panel == "tabs" && !store.tabList -> TabCards(vm) { panel = null }
+                    panel == "tabs" -> LazyColumn(contentPadding = pad) {
+                        items(vm.tabs, key = { it.id }) { t ->
+                            Entry(if (t.incognito) "Privat · ${t.title}" else t.title, if (t.home) "" else t.url,
+                                { vm.select(t); panel = null }) { vm.close(t) }
+                        }
+                        item { Button({ vm.newTab(); panel = null }) { Text("+ Tab baru") } }
+                    }
                     panel == "history" || panel == "marks" -> {
                         val list = if (panel == "history") store.history else store.marks
                         LazyColumn(contentPadding = pad) {
@@ -149,7 +170,7 @@ fun Browser(vm: BrowserViewModel) {
                         }
                     }
                     panel == "downloads" -> Downloads(context)
-                    panel == "settings" -> SettingsPanel(store)
+                    panel == "settings" -> SettingsHub(store)
                     panel == "videos" -> LazyColumn(contentPadding = pad) {
                         items(tab.videos) { url ->
                             Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().glass().padding(12.dp)) {
@@ -176,8 +197,8 @@ fun Browser(vm: BrowserViewModel) {
                     }
                 }
             }
-              Overlays(haze, store, panel != "tabs" && (panel != null || (!tab.home && vm.scrolled)),
-                  panel != "tabs" && !full && (vm.barVisible || panel != null || tab.home), vm.tabs.size, listOf(
+              Overlays(haze, store, panel != "tabs" && panel != null,
+                  panel != "tabs" && !full && (vm.barVisible || panel != null || tab.home), onWeb, vm.tabs.size, listOf(
                 Action("Kembali", Icons.AutoMirrored.Filled.ArrowBack, enabled = panel != null || (!tab.home && tab.canBack)) {
                     if (panel != null) panel = null else tab.web?.goBack()
                 },
@@ -234,9 +255,18 @@ fun Browser(vm: BrowserViewModel) {
                 Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
                 Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
             )
-            GlassMenu(haze, store.blur, main, page, tools, { panel = "settings" },
+            GlassMenu(haze, store.blur && !onWeb, main, page, tools, { panel = "settings" },
                 { vm.saveSession(); activity.finishAndRemoveTask() }) { menu = false }
         }
+    }
+    vm.pending?.let { p ->
+        var name by remember(p) { mutableStateOf(p.name) }
+        AlertDialog(
+            onDismissRequest = { vm.pending = null }, title = { Text("Unduh file") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton({ vm.pending = null; p.start(name) }) { Text("Unduh") } },
+            dismissButton = { TextButton({ vm.pending = null }) { Text("Batal") } }
+        )
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },

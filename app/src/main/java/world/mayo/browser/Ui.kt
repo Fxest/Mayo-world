@@ -50,19 +50,19 @@ fun NavBar(haze: HazeState, blur: Boolean, floating: Boolean, tabCount: Int, ite
     val shape = if (floating) CircleShape else RectangleShape
     Row(
         Modifier.padding(horizontal = if (floating) 16.dp else 0.dp, vertical = if (floating) 10.dp else 0.dp).fillMaxWidth().clip(shape)
-            .hazeEffect(haze) {
+            .then(if (!blur) Modifier.background(base.copy(alpha = g.alpha.coerceAtLeast(.85f))) else Modifier.hazeEffect(haze) {
                 blurEnabled = blur
                 blurRadius = 24.dp
                 backgroundColor = colors.background
                 tints = listOf(HazeTint(base.copy(alpha = g.alpha * .65f)))
-            }
+            })
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = g.shine), Color.Transparent)))
             .border(1.dp, colors.onSurface.copy(alpha = g.border), shape).padding(6.dp)
     ) {
         items.forEach { item ->
             val tint = (if (item.on) colors.primary else colors.onSurface).copy(alpha = if (item.enabled) 1f else .35f)
             Column(
-                Modifier.weight(1f).clip(CircleShape)
+                Modifier.weight(1f).bounce().clip(CircleShape)
                     .background(if (item.on) colors.onSurface.copy(alpha = .12f) else Color.Transparent)
                     .clickable(enabled = item.enabled, onClick = { buzz(); item.run() }).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally

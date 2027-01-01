@@ -12,6 +12,8 @@ import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.webkit.*
 
+class Pending(val name: String, val start: (String) -> Unit)
+
 class Tab(val id: Int, val incognito: Boolean = false) {
     var url by mutableStateOf("")
     var title by mutableStateOf("Beranda")
@@ -47,7 +49,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val privateSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
     init { if (privateSupported) runCatching { ProfileStore.getInstance().deleteProfile("private") } }
-    init { store.session.forEach { url -> add().load(url) } }
+    init { (if (store.restore) store.session else emptyList()).forEach { url -> add().load(url) } }
     var current by mutableStateOf(tabs.lastOrNull() ?: add())
         private set
 
@@ -71,7 +73,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSession() = store.save(tabs.filter { !it.home && !it.incognito }.map { it.url })
 
     fun applySettings(w: WebView) {
-        w.settings.textZoom = if (store.autoScale) 100 else (store.font * 100).toInt()
+        w.settings.textZoom = (store.zoom * if (store.autoScale) 1f else store.font).toInt()
+        w.settings.loadsImagesAutomatically = store.images
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, store.cookies3)
         w.settings.javaScriptEnabled = store.js
         val normal = WebSettings.getDefaultUserAgent(context)
         w.settings.userAgentString = if (!store.desktop) normal else
@@ -85,16 +89,27 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             ?: CookieManager.getInstance()).getCookie(url) ?: "")
     )
 
+    var pending by mutableStateOf<Pending?>(null)
+
     fun download(url: String, headers: Map<String, String>, disposition: String? = null, mime: String? = null) {
+        val name = URLUtil.guessFileName(url, disposition, mime)
+        if (store.askDownload) pending = Pending(name) { enqueue(url, headers, it) } else enqueue(url, headers, name)
+    }
+
+    private fun enqueue(url: String, headers: Map<String, String>, file: String) {
         val app = getApplication<Application>()
         val ok = runCatching {
-            val name = URLUtil.guessFileName(url, disposition, mime)
+            val name = file.replace('/', '_').trim().ifEmpty { "unduhan" }
+            val path = if (store.folder) "Mayo/$name" else name
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle(name)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(!store.wifiOnly)
+                .setNotificationVisibility(
+                    if (store.notify) DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    else DownloadManager.Request.VISIBILITY_VISIBLE)
             headers.forEach { (k, v) -> if (v.isNotEmpty()) request.addRequestHeader(k, v) }
-            if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            else request.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, name)
+            if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, path)
+            else request.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, path)
             app.getSystemService(DownloadManager::class.java).enqueue(request)
         }.isSuccess
         Toast.makeText(app, if (ok) "Unduhan dimulai" else "Tidak bisa diunduh", Toast.LENGTH_SHORT).show()
@@ -126,9 +141,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             allowContentAccess = false
         }
         applySettings(web)
+        // Flip the bar only after a sustained drag, so small reversals don't make it jitter.
+        var travel = 0
         web.setOnScrollChangeListener { _, _, y, _, old ->
+            val d = y - old
+            travel = if ((d > 0) == (travel > 0)) travel + d else d
             scrolled = y > 0
-            if (y == 0 || old - y > 12) barVisible = true else if (y - old > 12) barVisible = false
+            if (y == 0 || travel < -80) barVisible = true else if (travel > 80) barVisible = false
         }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
@@ -143,6 +162,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (url.startsWith("http") && !tab.incognito) store.visit(url, view.title ?: url)
+                if (store.ads && store.strong) view.evaluateJavascript(
+                    "(()=>{const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^=div-gpt-ad],[id^=google_ads],iframe[src*=doubleclick],[class*=sticky-ad],[class*=ad-banner]{display:none!important}';document.head.appendChild(s)})()", null)
             }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val url = r.url.toString()
@@ -153,7 +174,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
                 val scheme = r.url.scheme
-                if (scheme == "http" || scheme == "https") return false
+                if (scheme == "http" || scheme == "https") return store.ads && store.strong && isAd(r.url.host ?: "")
                 if (r.hasGesture() && (scheme == "mailto" || scheme == "tel")) runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, r.url))
                 }
