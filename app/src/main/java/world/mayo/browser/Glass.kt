@@ -53,6 +53,8 @@ fun SettingsPanel(store: Store) {
         slide("Sudut", g.radius, 0f..36f) { g.copy(radius = it) }
         slide("Garis tepi", g.border, 0f..(.5f)) { g.copy(border = it) }
         slide("Kilau", g.shine, 0f..(.4f)) { g.copy(shine = it) }
+        Text("Blur navigasi")
+        Chips(listOf("Aktif", "Mati"), if (store.blur) 0 else 1) { store.blur = it == 0; store.save() }
         Text("Warna kaca")
         Chips(listOf("Netral", "Gelap", "Mayo", "Merah"), g.tint) { store.glass = g.copy(tint = it); store.save() }
         Spacer(Modifier.height(16.dp))
@@ -60,5 +62,6 @@ fun SettingsPanel(store: Store) {
         Chips(engines.map { it.first }, store.engine) {
             store.engine = it; UrlInput.search = engines[it].second; store.save()
         }
+        Spacer(Modifier.height(120.dp))
     }
 }

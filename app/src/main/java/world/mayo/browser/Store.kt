@@ -18,6 +18,7 @@ class Store(c: Context) {
     var glass by mutableStateOf(p.getString("glass", null)?.split(",")?.map { it.toFloat() }
         ?.let { Glass(it[0], it[1], it[2], it[3], it[4].toInt()) } ?: presets.getValue("Default"))
     init { UrlInput.search = engines[engine].second }
+    var blur by mutableStateOf(p.getBoolean("blur", true))
     val session: List<String> get() = p.getString("tabs", "")!!.lines().filter { it.isNotBlank() }
 
     fun visit(url: String, title: String) {
@@ -30,7 +31,7 @@ class Store(c: Context) {
     fun save(tabs: List<String>? = null) {
         fun List<Page>.text() = joinToString("\n") { "${it.url}\t${it.title}" }
         val e = p.edit().putString("history", history.text()).putString("marks", marks.text())
-            .putBoolean("js", js).putBoolean("ads", ads).putBoolean("desktop", desktop)
+            .putBoolean("js", js).putBoolean("ads", ads).putBoolean("desktop", desktop).putBoolean("blur", blur)
             .putInt("engine", engine).putString("glass", glass.run { "$alpha,$radius,$border,$shine,$tint" })
         if (tabs != null) e.putString("tabs", tabs.joinToString("\n"))
         e.apply()
