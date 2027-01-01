@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "world.mayo.browser"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "world.mayo.browser"
         minSdk = 26
@@ -24,7 +24,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0")
-    // Latest stable GeckoView; pin the resolved version after the first green build.
-    implementation("org.mozilla.geckoview:geckoview:+")
+    // Pinned GeckoView release; it needs compileSdk 37.2.
+    implementation("org.mozilla.geckoview:geckoview:162.0.20261218144139")
     testImplementation("junit:junit:4.13.2")
 }
