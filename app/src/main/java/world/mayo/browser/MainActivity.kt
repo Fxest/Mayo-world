@@ -1,6 +1,12 @@
 package world.mayo.browser
 
 import android.content.Intent
+import android.app.Activity
+import android.widget.Toast
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -78,17 +84,27 @@ fun Browser(vm: BrowserViewModel) {
     var panel by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf<String?>(null) }
+    var full by remember { mutableStateOf(false) }
+    val activity = LocalView.current.context as Activity
+    LaunchedEffect(full) {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+    }
     var confirmClear by remember { mutableStateOf(false) }
     var text by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
     fun open(input: String) { focus.clearFocus(); panel = null; vm.barVisible = true; tab.load(input) }
     fun closeFind() { tab.web?.clearMatches(); find = null }
-    fun show(name: String) { panel = if (panel == name) null else name }
+    fun show(name: String) {
+        if (name == "tabs" && panel == null && !tab.home) tab.preview = tab.web?.snapshot(.35f)
+        panel = if (panel == name) null else name
+    }
     LaunchedEffect(tab.id) { vm.barVisible = true; find = null; vm.scrolled = (tab.web?.scrollY ?: 0) > 0 }
 
-    BackHandler(vm.fullscreen != null || panel != null || find != null || (!tab.home && tab.canBack)) {
+    BackHandler(full || vm.fullscreen != null || panel != null || find != null || (!tab.home && tab.canBack)) {
         when {
             vm.fullscreen != null -> vm.exitFullscreen()
             panel != null -> panel = null
+            full -> full = false
             find != null -> closeFind()
             else -> tab.web?.goBack()
         }
@@ -99,7 +115,7 @@ fun Browser(vm: BrowserViewModel) {
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .background(Brush.linearGradient(listOf(Color(0x33F6C945), Color(0x18E53935), Color.Transparent)))
         ) {
-            if (!tab.home && panel == null) {
+            if (!tab.home && panel == null && !full) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().glass().padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (tab.url.startsWith("https")) Icons.Default.Lock else Icons.Default.Info, null, Modifier.size(16.dp))
@@ -124,13 +140,7 @@ fun Browser(vm: BrowserViewModel) {
                   .hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
                 val pad = PaddingValues(12.dp, 12.dp, 12.dp, 120.dp)
                 when {
-                    panel == "tabs" -> LazyColumn(contentPadding = pad) {
-                        items(vm.tabs, key = { it.id }) { t ->
-                            Entry(if (t.incognito) "Privat · ${t.title}" else t.title, if (t.home) "" else t.url,
-                                { vm.select(t); panel = null }) { vm.close(t) }
-                        }
-                        item { Button({ vm.newTab(); panel = null }) { Text("+ Tab baru") } }
-                    }
+                    panel == "tabs" -> TabCards(vm) { panel = null }
                     panel == "history" || panel == "marks" -> {
                         val list = if (panel == "history") store.history else store.marks
                         LazyColumn(contentPadding = pad) {
@@ -156,7 +166,8 @@ fun Browser(vm: BrowserViewModel) {
                             }
                         }
                     }
-                    tab.home -> Home(store, tab.incognito, ::open)
+                    tab.home -> UcHome(store, tab.incognito, ::open, { panel = it },
+                        if (vm.privateSupported) ({ vm.newTab(incognito = true) }) else null)
                     else -> key(tab.id, tab.generation) {
                         AndroidView(
                             factory = { (tab.web ?: vm.createWeb(tab)).also { (it.parent as? ViewGroup)?.removeView(it) } },
@@ -165,47 +176,67 @@ fun Browser(vm: BrowserViewModel) {
                     }
                 }
             }
-              Overlays(haze, store, panel != null || (!tab.home && vm.scrolled),
-                  vm.barVisible || panel != null || tab.home, vm.tabs.size, listOf(
+              Overlays(haze, store, panel != "tabs" && (panel != null || (!tab.home && vm.scrolled)),
+                  panel != "tabs" && !full && (vm.barVisible || panel != null || tab.home), vm.tabs.size, listOf(
                 Action("Kembali", Icons.AutoMirrored.Filled.ArrowBack, enabled = panel != null || (!tab.home && tab.canBack)) {
                     if (panel != null) panel = null else tab.web?.goBack()
                 },
-                Action("Beranda", Icons.Default.Home, on = panel == null && tab.home) { panel = null; tab.home = true },
-                Action("Bookmark", Icons.Default.Star, on = panel == "marks") { show("marks") },
-                Action("Tab", null, on = panel == "tabs") { show("tabs") },
-                Action("Menu", Icons.Default.Menu, on = menu) { menu = true }
+                Action("Maju", Icons.AutoMirrored.Filled.ArrowForward, enabled = panel == null && !tab.home && tab.canForward) { tab.web?.goForward() },
+                Action("Menu", Icons.Default.Menu, on = menu) { menu = true },
+                Action("Tab", null, on = tab.incognito) { show("tabs") },
+                Action("Beranda", Icons.Default.Home, on = panel == null && tab.home) { panel = null; tab.home = true }
             ))
             }
         }
-    }
-    if (menu) {
-        fun toggled() { store.save(); vm.tabs.forEach { t -> t.web?.let(vm::applySettings) }; tab.web?.reload() }
-        val page = if (tab.home) emptyList() else {
+        if (!tab.home && panel == null && !full && tab.videos.isNotEmpty())
+            FloatingActionButton({ panel = "videos" }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 100.dp),
+                shape = CircleShape) { Icon(Icons.Default.PlayArrow, "Video terdeteksi") }
+        if (menu) {
+            fun toggled() { store.save(); vm.tabs.forEach { t -> t.web?.let(vm::applySettings) }; tab.web?.reload() }
+            fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+            val web = !tab.home && panel == null
             val saved = store.marks.any { it.url == tab.url }
-            listOf(
-                Action("Maju", Icons.AutoMirrored.Filled.ArrowForward) { tab.web?.goForward() },
-                Action(if (saved) "Tersimpan" else "Simpan", if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, on = saved) {
+            val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+            val main = listOfNotNull(
+                Action("Bookmark", Icons.Default.Star) { panel = "marks" },
+                Action("Riwayat", Icons.Default.DateRange) { panel = "history" },
+                Action("Unduhan", Icons.Default.KeyboardArrowDown) { panel = "downloads" },
+                if (vm.privateSupported) Action("Tab privat", Icons.Default.Lock) { panel = null; vm.newTab(incognito = true) } else null
+            )
+            val page = listOf(
+                Action("Simpan", if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, on = saved && web, enabled = web) {
                     if (saved) store.marks.removeAll { it.url == tab.url } else store.marks.add(Page(tab.url, tab.title))
                     store.save()
                 },
-                Action("Cari di halaman", Icons.Default.Search) { panel = null; find = "" },
-                Action("Bagikan", Icons.Default.Share) {
+                Action("Malam", Icons.Default.Face, on = dark) { store.theme = if (dark) 1 else 0 },
+                Action("Muat ulang", Icons.Default.Refresh, enabled = web) { tab.web?.reload() },
+                Action("Bagikan", Icons.Default.Share, enabled = web) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tab.url)
-                    context.startActivity(Intent.createChooser(send, null))
-                }
+                    activity.startActivity(Intent.createChooser(send, null))
+                },
+                Action("Desktop", Icons.Default.AccountBox, on = store.desktop) { store.desktop = !store.desktop; toggled() }
             )
+            val tools = listOfNotNull(
+                if (android.os.Build.VERSION.SDK_INT >= 29) Action("Screenshot", Icons.Default.AddCircle, enabled = web) {
+                    val shot = tab.web?.snapshot(1f)
+                    toast(if (shot != null && activity.saveShot(shot)) "Tersimpan di Galeri" else "Gagal menyimpan")
+                } else null,
+                Action("Salin tautan", Icons.Default.Create, enabled = web) {
+                    activity.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("url", tab.url))
+                },
+                Action("Terjemahkan", Icons.Default.Info, enabled = web) {
+                    open("https://translate.google.com/translate?sl=auto&tl=id&u=" + android.net.Uri.encode(tab.url))
+                },
+                Action("Cari di halaman", Icons.Default.Search, enabled = web) { find = "" },
+                Action("Layar penuh", Icons.Default.PlayArrow) { full = true; toast("Tekan kembali untuk keluar") },
+                Action("Blokir iklan", Icons.Default.Warning, on = store.ads) { store.ads = !store.ads; toggled() },
+                Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
+                Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
+            )
+            GlassMenu(haze, store.blur, main, page, tools, { panel = "settings" },
+                { vm.saveSession(); activity.finishAndRemoveTask() }) { menu = false }
         }
-        val private = if (!vm.privateSupported) emptyList() else
-            listOf(Action("Tab privat", Icons.Default.Lock) { panel = null; vm.newTab(incognito = true) })
-        MenuSheet(page + private + listOf(
-            Action("Riwayat", Icons.Default.DateRange) { panel = "history" },
-            Action("Unduhan", Icons.Default.KeyboardArrowDown) { panel = "downloads" },
-            Action("Pengaturan", Icons.Default.Settings) { panel = "settings" },
-            Action("Mode desktop", Icons.Default.Build, on = store.desktop) { store.desktop = !store.desktop; toggled() },
-            Action("Blokir iklan", Icons.Default.Warning, on = store.ads) { store.ads = !store.ads; toggled() },
-            Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
-            Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
-        )) { menu = false }
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },

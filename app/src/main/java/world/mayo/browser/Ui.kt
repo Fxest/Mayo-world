@@ -95,53 +95,10 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, onGo: () -> U
 }
 
 @Composable
-private fun Letter(text: String, size: Int) {
+fun Letter(text: String, size: Int) {
     Box(Modifier.size(size.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(18.dp)), Alignment.Center) {
         Text(text.take(1).uppercase(), fontSize = (size / 2.4f).sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-fun Home(store: Store, incognito: Boolean, open: (String) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val sites = listOf("https://google.com", "https://youtube.com", "https://wikipedia.org", "https://github.com")
-        .map { Page(it, host(it).substringBefore('.').replaceFirstChar(Char::uppercase)) } + store.marks
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        item {
-            Image(painterResource(R.drawable.ic_fg), null, Modifier.padding(top = 24.dp).size(130.dp))
-            Text(if (incognito) "Mode privat" else "Mayo Browser", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Row(Modifier.padding(vertical = 20.dp).fillMaxWidth().glass().padding(16.dp)) {
-                Icon(Icons.Default.Search, null, Modifier.padding(end = 12.dp).size(20.dp))
-                Field(query, { query = it }, "Cari atau ketik alamat", { open(query) }, Modifier.weight(1f))
-            }
-        }
-        items(sites.chunked(4)) { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                row.forEach { p ->
-                    Column(Modifier.weight(1f).clickable { open(p.url) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Letter(p.title, 58)
-                        Text(p.title, Modifier.padding(horizontal = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        if (!incognito && store.history.isNotEmpty()) item {
-            Text("Terakhir dikunjungi", Modifier.fillMaxWidth().padding(vertical = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(store.history.take(10)) { p ->
-                    Column(Modifier.width(170.dp).glass().clickable { open(p.url) }.padding(14.dp)) {
-                        Letter(host(p.url), 40)
-                        Text(p.title, Modifier.padding(top = 10.dp), fontSize = 13.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(host(p.url), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -155,30 +112,6 @@ fun Entry(title: String, url: String, onOpen: () -> Unit, onRemove: () -> Unit) 
             Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
         }
         IconButton(onRemove) { Icon(Icons.Default.Close, "Hapus") }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MenuSheet(actions: List<Action>, dismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val buzz = haptic()
-    ModalBottomSheet(onDismissRequest = dismiss, containerColor = colors.surfaceVariant) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
-            actions.chunked(4).forEach { row ->
-                Row(Modifier.padding(bottom = 16.dp)) {
-                    row.forEach { a ->
-                        Column(Modifier.weight(1f).clickable { buzz(); dismiss(); a.run() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(54.dp).background(if (a.on) colors.primary else colors.onSurface.copy(alpha = .08f), CircleShape), Alignment.Center) {
-                                Icon(a.icon!!, null, tint = if (a.on) colors.onPrimary else colors.onSurface)
-                            }
-                            Text(a.label, Modifier.padding(top = 6.dp), fontSize = 11.sp, textAlign = TextAlign.Center)
-                        }
-                    }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
     }
 }
 

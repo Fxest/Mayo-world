@@ -22,6 +22,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
     var generation by mutableIntStateOf(0)
     val videos = mutableStateListOf<String>()
     var web: WebView? = null
+    var preview by mutableStateOf<android.graphics.Bitmap?>(null)
 
     fun load(input: String) {
         val target = UrlInput.resolve(input) ?: return
