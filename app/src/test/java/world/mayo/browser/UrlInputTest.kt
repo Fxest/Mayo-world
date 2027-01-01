@@ -11,4 +11,10 @@ class UrlInputTest {
         assertEquals("http://a.id/x", UrlInput.resolve("http://a.id/x"))
         assertEquals("https://www.google.com/search?q=resep+mayo", UrlInput.resolve("resep mayo"))
     }
+    @Test fun filters() {
+        assertEquals(true, isVideo("https://a.id/v.mp4?x=1"))
+        assertEquals(false, isVideo("https://a.id/mp4.html"))
+        assertEquals(true, isAd("ad.doubleclick.net"))
+        assertEquals(false, isAd("notdoubleclick.net"))
+    }
 }

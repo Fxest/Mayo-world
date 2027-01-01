@@ -1,9 +1,7 @@
 # Mayo Browser
 
-Status: Milestone 1 (sebagian). Build debug dan unit test lolos di GitHub Actions; **belum diuji di perangkat**. APK: tab Actions > artefak `mayo-debug-apk`.
+Mesin: Chromium lewat Android System WebView. APK ada di tab Actions (artefak `mayo-debug-apk`). Belum diuji menyeluruh di perangkat.
 
-Sudah ditulis: GeckoView, address bar, navigasi, beranda, multi-tab, glass UI sederhana, ikon adaptif.
+Ada: multi-tab + pemulihan sesi, riwayat, bookmark, cari di halaman, mode desktop, blokir iklan dasar (daftar domain kecil), unduhan (DownloadManager sistem), deteksi video berdasarkan URL, pemutar Media3.
 
-Belum: blur & pengaturan Liquid Glass, preview tab, splash khusus, ikon Play Store 512px, Gradle wrapper, Hilt, Milestone 2-7.
-
-APK hanya untuk arm64 (termasuk Poco F5).
+Belum: tab privat, unduhan HLS/DASH, pause/resume sendiri, gestur pemutar, blur & pengaturan Liquid Glass, Rust, Smooth Motion.

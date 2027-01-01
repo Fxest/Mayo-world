@@ -1,86 +1,168 @@
 package world.mayo.browser
 
-import android.app.Application
-import android.content.Context
+import android.app.*
+import android.content.*
+import android.net.Uri
+import android.os.*
+import android.view.*
+import android.webkit.*
+import android.widget.Toast
 import androidx.compose.runtime.*
+import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
-import org.mozilla.geckoview.*
 
-private var engine: GeckoRuntime? = null
-private fun runtime(c: Context) = engine ?: GeckoRuntime.create(c.applicationContext).also { engine = it }
-
-class Tab(val id: Int, private val runtime: GeckoRuntime) {
-    val session = GeckoSession()
+class Tab(val id: Int) {
     var url by mutableStateOf("")
     var title by mutableStateOf("Beranda")
     var progress by mutableIntStateOf(100)
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
     var home by mutableStateOf(true)
-
-    init {
-        session.navigationDelegate = object : GeckoSession.NavigationDelegate {
-            override fun onLocationChange(
-                session: GeckoSession, url: String?,
-                perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
-                hasUserGesture: Boolean
-            ) { if (url != null && url != "about:blank") this@Tab.url = url }
-            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { canBack = canGoBack }
-            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) { canForward = canGoForward }
-        }
-        session.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onProgressChange(session: GeckoSession, progress: Int) { this@Tab.progress = progress }
-        }
-        session.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onTitleChange(session: GeckoSession, title: String?) {
-                if (!title.isNullOrBlank()) this@Tab.title = title
-            }
-            override fun onCrash(session: GeckoSession) = recover()
-            override fun onKill(session: GeckoSession) = recover()
-        }
-        session.open(runtime)
-    }
-
-    private fun recover() {
-        session.open(runtime)
-        if (url.isNotEmpty()) session.loadUri(url)
-    }
+    var generation by mutableIntStateOf(0)
+    val videos = mutableStateListOf<String>()
+    var web: WebView? = null
 
     fun load(input: String) {
         val target = UrlInput.resolve(input) ?: return
         url = target
         home = false
-        session.loadUri(target)
+        web?.loadUrl(target)
     }
 }
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
+    val store = Store(app)
+    /** WebViews outlive the Activity, so its context is swapped in and out. */
+    val context = MutableContextWrapper(app)
     private var nextId = 0
     val tabs = mutableStateListOf<Tab>()
-    var current by mutableStateOf(create())
+    var fullscreen by mutableStateOf<View?>(null)
+        private set
+    private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
+
+    init { store.session.forEach { url -> add().load(url) } }
+    var current by mutableStateOf(tabs.lastOrNull() ?: add())
         private set
 
-    private fun create() = Tab(nextId++, runtime(getApplication())).also { tabs.add(it) }
-
-    fun select(tab: Tab) {
-        current.session.setActive(false)
-        current = tab
-        tab.session.setActive(true)
-    }
-
-    fun newTab(url: String? = null) {
-        val tab = create()
-        select(tab)
-        url?.let(tab::load)
-    }
+    private fun add() = Tab(nextId++).also { tabs.add(it) }
+    fun select(tab: Tab) { current.web?.onPause(); current = tab; tab.web?.onResume() }
+    fun newTab(url: String? = null) { val t = add(); select(t); url?.let(t::load) }
 
     fun close(tab: Tab) {
-        val index = tabs.indexOf(tab)
+        val i = tabs.indexOf(tab)
         if (tabs.size == 1) newTab()
         tabs.remove(tab)
-        if (current == tab) select(tabs[index.coerceIn(0, tabs.lastIndex)])
-        tab.session.close()
+        if (current == tab) select(tabs[i.coerceIn(0, tabs.lastIndex)])
+        tab.web?.destroy()
     }
 
-    override fun onCleared() = tabs.forEach { it.session.close() }
+    fun saveSession() = store.save(tabs.filter { !it.home }.map { it.url })
+
+    fun applySettings(w: WebView) {
+        w.settings.javaScriptEnabled = store.js
+        val normal = WebSettings.getDefaultUserAgent(context)
+        w.settings.userAgentString = if (!store.desktop) normal else
+            normal.replaceFirst(Regex("\\(.*?\\)"), "(X11; Linux x86_64)").replace("Mobile ", "")
+    }
+
+    fun headers(tab: Tab, url: String) = mapOf(
+        "User-Agent" to (tab.web?.settings?.userAgentString ?: ""),
+        "Referer" to tab.url,
+        "Cookie" to (CookieManager.getInstance().getCookie(url) ?: "")
+    )
+
+    fun download(url: String, headers: Map<String, String>, disposition: String? = null, mime: String? = null) {
+        val app = getApplication<Application>()
+        val ok = runCatching {
+            val name = URLUtil.guessFileName(url, disposition, mime)
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle(name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            headers.forEach { (k, v) -> if (v.isNotEmpty()) request.addRequestHeader(k, v) }
+            if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            else request.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, name)
+            app.getSystemService(DownloadManager::class.java).enqueue(request)
+        }.isSuccess
+        Toast.makeText(app, if (ok) "Unduhan dimulai" else "Tidak bisa diunduh", Toast.LENGTH_SHORT).show()
+    }
+
+    fun exitFullscreen() {
+        val view = fullscreen ?: return
+        val activity = context.baseContext as? Activity
+        (view.parent as? ViewGroup)?.removeView(view)
+        activity?.let {
+            WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        }
+        fullscreen = null
+        fullscreenDone?.onCustomViewHidden()
+        fullscreenDone = null
+    }
+
+    fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
+        tab.web = web
+        web.layoutParams = ViewGroup.LayoutParams(-1, -1)
+        web.settings.apply {
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        applySettings(web)
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
+                tab.videos.clear()
+            }
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                tab.url = url
+                tab.canBack = view.canGoBack()
+                tab.canForward = view.canGoForward()
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url.startsWith("http")) store.visit(url, view.title ?: url)
+            }
+            override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
+                val url = r.url.toString()
+                if (store.ads && !r.isForMainFrame && isAd(r.url.host ?: ""))
+                    return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
+                if (isVideo(url)) view.post { if (url !in tab.videos) tab.videos.add(url) }
+                return null
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
+                val scheme = r.url.scheme
+                if (scheme == "http" || scheme == "https") return false
+                if (r.hasGesture() && (scheme == "mailto" || scheme == "tel")) runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, r.url))
+                }
+                return true
+            }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                tab.web = null
+                tab.generation++
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, p: Int) { tab.progress = p }
+            override fun onReceivedTitle(view: WebView, title: String) { tab.title = title }
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                val activity = context.baseContext as? Activity ?: return callback.onCustomViewHidden()
+                (activity.window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(-1, -1))
+                WindowCompat.getInsetsController(activity.window, view).hide(WindowInsetsCompat.Type.systemBars())
+                fullscreen = view
+                fullscreenDone = callback
+            }
+            override fun onHideCustomView() = exitFullscreen()
+        }
+        web.setDownloadListener { url, agent, disposition, mime, _ ->
+            if (url.startsWith("http")) download(url, headers(tab, url) + ("User-Agent" to agent), disposition, mime)
+        }
+        if (tab.url.isNotEmpty()) web.loadUrl(tab.url)
+    }
+
+    override fun onCleared() { tabs.forEach { it.web?.destroy() } }
 }
