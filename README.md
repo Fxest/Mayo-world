@@ -1,6 +1,6 @@
 # Mayo Browser
 
-Status: Milestone 1 (sebagian). **Belum pernah di-build**; build pertama lewat GitHub Actions (tab Actions > artefak `mayo-debug-apk`).
+Status: Milestone 1 (sebagian). Build debug dan unit test lolos di GitHub Actions; **belum diuji di perangkat**. APK: tab Actions > artefak `mayo-debug-apk`.
 
 Sudah ditulis: GeckoView, address bar, navigasi, beranda, multi-tab, glass UI sederhana, ikon adaptif.
 
