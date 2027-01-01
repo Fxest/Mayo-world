@@ -26,6 +26,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        window.applyRefresh(getSharedPreferences("mayo", 0).getInt("hz", 0))
         if (url.isEmpty()) return finish()
         val headers = listOf("User-Agent", "Referer", "Cookie")
             .mapNotNull { k -> intent.getStringExtra(k)?.takeIf { it.isNotEmpty() }?.let { k to it } }.toMap()

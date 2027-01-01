@@ -1,1 +1,1 @@
-<resources><style name="Mayo" parent="android:Theme.Material.NoActionBar"/><color name="icon_bg">#F4EFE6</color></resources>
+<resources><style name="Mayo" parent="android:Theme.Material.NoActionBar"/><color name="icon_bg">#F4EFE6</color><color name="dark_bg">#201C14</color><color name="yellow_bg">#F6C945</color></resources>

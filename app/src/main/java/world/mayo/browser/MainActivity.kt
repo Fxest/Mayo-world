@@ -50,13 +50,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         vm.context.baseContext = this
         if (savedInstanceState == null) intent.dataString?.let { if (vm.current.home) vm.current.load(it) else vm.newTab(it) }
-        setContent {
-            MaterialTheme(if (isSystemInDarkTheme()) darkMayo else lightMayo) {
-                Surface(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalGlass provides vm.store.glass) { Browser(vm) }
-                }
-            }
-        }
+        setContent { Root(vm, window) }
     }
 
     override fun onStart() { super.onStart(); vm.current.web?.onResume() }
@@ -89,7 +83,7 @@ fun Browser(vm: BrowserViewModel) {
     fun open(input: String) { focus.clearFocus(); panel = null; vm.barVisible = true; tab.load(input) }
     fun closeFind() { tab.web?.clearMatches(); find = null }
     fun show(name: String) { panel = if (panel == name) null else name }
-    LaunchedEffect(tab.id) { vm.barVisible = true; find = null }
+    LaunchedEffect(tab.id) { vm.barVisible = true; find = null; vm.scrolled = (tab.web?.scrollY ?: 0) > 0 }
 
     BackHandler(vm.fullscreen != null || panel != null || find != null || (!tab.home && tab.canBack)) {
         when {
@@ -102,7 +96,7 @@ fun Browser(vm: BrowserViewModel) {
 
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
-            Modifier.fillMaxSize().hazeSource(haze).background(MaterialTheme.colorScheme.background)
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .background(Brush.linearGradient(listOf(Color(0x33F6C945), Color(0x18E53935), Color.Transparent)))
         ) {
             if (!tab.home && panel == null) {
@@ -126,6 +120,8 @@ fun Browser(vm: BrowserViewModel) {
                     LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+              Box(Modifier.fillMaxSize().padding(bottom = if (store.floating) 0.dp else 70.dp)
+                  .hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
                 val pad = PaddingValues(12.dp, 12.dp, 12.dp, 120.dp)
                 when {
                     panel == "tabs" -> LazyColumn(contentPadding = pad) {
@@ -169,12 +165,8 @@ fun Browser(vm: BrowserViewModel) {
                     }
                 }
             }
-        }
-        AnimatedVisibility(
-            vm.barVisible || panel != null || tab.home, Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically { it }, exit = slideOutVertically { it }
-        ) {
-            NavBar(haze, store.blur, vm.tabs.size, listOf(
+              Overlays(haze, store, panel != null || (!tab.home && vm.scrolled),
+                  vm.barVisible || panel != null || tab.home, vm.tabs.size, listOf(
                 Action("Kembali", Icons.AutoMirrored.Filled.ArrowBack, enabled = panel != null || (!tab.home && tab.canBack)) {
                     if (panel != null) panel = null else tab.web?.goBack()
                 },
@@ -183,6 +175,7 @@ fun Browser(vm: BrowserViewModel) {
                 Action("Tab", null, on = panel == "tabs") { show("tabs") },
                 Action("Menu", Icons.Default.Menu, on = menu) { menu = true }
             ))
+            }
         }
     }
     if (menu) {

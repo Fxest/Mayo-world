@@ -31,37 +31,3 @@ fun Modifier.glass(): Modifier {
         .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = g.border), shape)
 }
 
-@Composable
-fun Chips(names: List<String>, selected: Int, pick: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
-        names.forEachIndexed { i, n -> FilterChip(i == selected, { pick(i) }, { Text(n) }, Modifier.padding(end = 6.dp)) }
-    }
-}
-
-@Composable
-fun SettingsPanel(store: Store) {
-    val g = store.glass
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Liquid Glass", fontSize = 22.sp)
-        Chips(presets.keys.toList(), presets.values.indexOf(g)) { store.glass = presets.values.elementAt(it); store.save() }
-        @Composable
-        fun slide(label: String, value: Float, range: ClosedFloatingPointRange<Float>, change: (Float) -> Glass) {
-            Text(label)
-            Slider(value, { store.glass = change(it) }, valueRange = range, onValueChangeFinished = { store.save() })
-        }
-        slide("Opasitas", g.alpha, .1f..1f) { g.copy(alpha = it) }
-        slide("Sudut", g.radius, 0f..36f) { g.copy(radius = it) }
-        slide("Garis tepi", g.border, 0f..(.5f)) { g.copy(border = it) }
-        slide("Kilau", g.shine, 0f..(.4f)) { g.copy(shine = it) }
-        Text("Blur navigasi")
-        Chips(listOf("Aktif", "Mati"), if (store.blur) 0 else 1) { store.blur = it == 0; store.save() }
-        Text("Warna kaca")
-        Chips(listOf("Netral", "Gelap", "Mayo", "Merah"), g.tint) { store.glass = g.copy(tint = it); store.save() }
-        Spacer(Modifier.height(16.dp))
-        Text("Mesin pencari", fontSize = 22.sp)
-        Chips(engines.map { it.first }, store.engine) {
-            store.engine = it; UrlInput.search = engines[it].second; store.save()
-        }
-        Spacer(Modifier.height(120.dp))
-    }
-}

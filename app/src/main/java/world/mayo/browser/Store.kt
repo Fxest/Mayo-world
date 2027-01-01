@@ -18,7 +18,18 @@ class Store(c: Context) {
     var glass by mutableStateOf(p.getString("glass", null)?.split(",")?.map { it.toFloat() }
         ?.let { Glass(it[0], it[1], it[2], it[3], it[4].toInt()) } ?: presets.getValue("Default"))
     init { UrlInput.search = engines[engine].second }
-    var blur by mutableStateOf(p.getBoolean("blur", true))
+    var blur by p.bool("blur", true)
+    var theme by p.int("theme", 2)
+    var progressive by p.bool("progressive", true)
+    var radius by p.float("radius", 25f)
+    var floating by p.bool("floating", true)
+    var hz by p.int("hz", 0)
+    var autoScale by p.bool("autoScale", true)
+    var scale by p.float("scale", 1f)
+    var font by p.float("font", 1f)
+    var family by p.int("family", 0)
+    var icon by p.int("icon", 0)
+    var haptics by p.bool("haptics", true)
     val session: List<String> get() = p.getString("tabs", "")!!.lines().filter { it.isNotBlank() }
 
     fun visit(url: String, title: String) {

@@ -41,13 +41,15 @@ private fun host(url: String) = Uri.parse(url).host?.removePrefix("www.") ?: url
 
 /** Floating pill with a blurred backdrop. An action without an icon draws the tab counter. */
 @Composable
-fun NavBar(haze: HazeState, blur: Boolean, tabCount: Int, items: List<Action>) {
+fun NavBar(haze: HazeState, blur: Boolean, floating: Boolean, tabCount: Int, items: List<Action>) {
     val g = LocalGlass.current
     val colors = MaterialTheme.colorScheme
     val base = if (g.tint == 0) colors.surfaceVariant else
         lerp(colors.surfaceVariant, listOf(Color.Black, Color(0xFFF6C945), Color(0xFFE53935))[g.tint - 1], .35f)
+    val buzz = haptic()
+    val shape = if (floating) CircleShape else RectangleShape
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(CircleShape)
+        Modifier.padding(horizontal = if (floating) 16.dp else 0.dp, vertical = if (floating) 10.dp else 0.dp).fillMaxWidth().clip(shape)
             .hazeEffect(haze) {
                 blurEnabled = blur
                 blurRadius = 24.dp
@@ -55,14 +57,14 @@ fun NavBar(haze: HazeState, blur: Boolean, tabCount: Int, items: List<Action>) {
                 tints = listOf(HazeTint(base.copy(alpha = g.alpha * .65f)))
             }
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = g.shine), Color.Transparent)))
-            .border(1.dp, colors.onSurface.copy(alpha = g.border), CircleShape).padding(6.dp)
+            .border(1.dp, colors.onSurface.copy(alpha = g.border), shape).padding(6.dp)
     ) {
         items.forEach { item ->
             val tint = (if (item.on) colors.primary else colors.onSurface).copy(alpha = if (item.enabled) 1f else .35f)
             Column(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (item.on) colors.onSurface.copy(alpha = .12f) else Color.Transparent)
-                    .clickable(enabled = item.enabled, onClick = item.run).padding(vertical = 6.dp),
+                    .clickable(enabled = item.enabled, onClick = { buzz(); item.run() }).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (item.icon != null) Icon(item.icon, null, tint = tint)
@@ -160,12 +162,13 @@ fun Entry(title: String, url: String, onOpen: () -> Unit, onRemove: () -> Unit) 
 @Composable
 fun MenuSheet(actions: List<Action>, dismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val buzz = haptic()
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = colors.surfaceVariant) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
             actions.chunked(4).forEach { row ->
                 Row(Modifier.padding(bottom = 16.dp)) {
                     row.forEach { a ->
-                        Column(Modifier.weight(1f).clickable { dismiss(); a.run() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).clickable { buzz(); dismiss(); a.run() }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(54.dp).background(if (a.on) colors.primary else colors.onSurface.copy(alpha = .08f), CircleShape), Alignment.Center) {
                                 Icon(a.icon!!, null, tint = if (a.on) colors.onPrimary else colors.onSurface)
                             }

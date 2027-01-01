@@ -33,6 +33,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
+    var scrolled by mutableStateOf(false)
     var barVisible by mutableStateOf(true)
     /** WebViews outlive the Activity, so its context is swapped in and out. */
     val context = MutableContextWrapper(app)
@@ -69,6 +70,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSession() = store.save(tabs.filter { !it.home && !it.incognito }.map { it.url })
 
     fun applySettings(w: WebView) {
+        w.settings.textZoom = if (store.autoScale) 100 else (store.font * 100).toInt()
         w.settings.javaScriptEnabled = store.js
         val normal = WebSettings.getDefaultUserAgent(context)
         w.settings.userAgentString = if (!store.desktop) normal else
@@ -124,12 +126,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
         applySettings(web)
         web.setOnScrollChangeListener { _, _, y, _, old ->
+            scrolled = y > 0
             if (y == 0 || old - y > 12) barVisible = true else if (y - old > 12) barVisible = false
         }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
                 tab.videos.clear()
                 barVisible = true
+                scrolled = false
             }
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 tab.url = url
