@@ -8,6 +8,9 @@ jobs:
       - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      # Keeps one debug signing key so a new APK installs over the old one.
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: debug-keystore }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "9.9.1" }
       - run: |

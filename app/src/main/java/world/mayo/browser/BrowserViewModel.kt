@@ -10,8 +10,9 @@ import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
+import androidx.webkit.*
 
-class Tab(val id: Int) {
+class Tab(val id: Int, val incognito: Boolean = false) {
     var url by mutableStateOf("")
     var title by mutableStateOf("Beranda")
     var progress by mutableIntStateOf(100)
@@ -40,23 +41,31 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
 
+    val privateSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    init { if (privateSupported) runCatching { ProfileStore.getInstance().deleteProfile("private") } }
     init { store.session.forEach { url -> add().load(url) } }
     var current by mutableStateOf(tabs.lastOrNull() ?: add())
         private set
 
-    private fun add() = Tab(nextId++).also { tabs.add(it) }
+    private fun add(incognito: Boolean = false) = Tab(nextId++, incognito).also { tabs.add(it) }
     fun select(tab: Tab) { current.web?.onPause(); current = tab; tab.web?.onResume() }
-    fun newTab(url: String? = null) { val t = add(); select(t); url?.let(t::load) }
+    fun newTab(url: String? = null, incognito: Boolean = false) { val t = add(incognito); select(t); url?.let(t::load) }
 
     fun close(tab: Tab) {
         val i = tabs.indexOf(tab)
         if (tabs.size == 1) newTab()
         tabs.remove(tab)
         if (current == tab) select(tabs[i.coerceIn(0, tabs.lastIndex)])
+        if (tab.incognito) tab.web?.clearCache(true)
         tab.web?.destroy()
+        if (tab.incognito && tabs.none { it.incognito }) ProfileStore.getInstance().getProfile("private")?.let {
+            it.cookieManager.removeAllCookies(null)
+            it.webStorage.deleteAllData()
+        }
     }
 
-    fun saveSession() = store.save(tabs.filter { !it.home }.map { it.url })
+    fun saveSession() = store.save(tabs.filter { !it.home && !it.incognito }.map { it.url })
 
     fun applySettings(w: WebView) {
         w.settings.javaScriptEnabled = store.js
@@ -68,7 +77,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun headers(tab: Tab, url: String) = mapOf(
         "User-Agent" to (tab.web?.settings?.userAgentString ?: ""),
         "Referer" to tab.url,
-        "Cookie" to (CookieManager.getInstance().getCookie(url) ?: "")
+        "Cookie" to ((tab.web?.takeIf { tab.incognito }?.let { WebViewCompat.getProfile(it).cookieManager }
+            ?: CookieManager.getInstance()).getCookie(url) ?: "")
     )
 
     fun download(url: String, headers: Map<String, String>, disposition: String? = null, mime: String? = null) {
@@ -99,6 +109,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
+        if (tab.incognito) WebViewCompat.setProfile(web, "private")
         tab.web = web
         web.layoutParams = ViewGroup.LayoutParams(-1, -1)
         web.settings.apply {
@@ -121,7 +132,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 tab.canForward = view.canGoForward()
             }
             override fun onPageFinished(view: WebView, url: String) {
-                if (url.startsWith("http")) store.visit(url, view.title ?: url)
+                if (url.startsWith("http") && !tab.incognito) store.visit(url, view.title ?: url)
             }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val url = r.url.toString()

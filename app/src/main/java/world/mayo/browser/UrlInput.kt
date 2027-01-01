@@ -2,7 +2,11 @@ package world.mayo.browser
 
 import java.net.URLEncoder
 
+val engines = listOf("Google" to "https://www.google.com/search?q=",
+    "DuckDuckGo" to "https://duckduckgo.com/?q=", "Bing" to "https://www.bing.com/search?q=")
+
 object UrlInput {
+    var search = engines[0].second
     private val unsafe = Regex("^(javascript|data|file):", RegexOption.IGNORE_CASE)
 
     fun resolve(raw: String): String? {
@@ -12,7 +16,7 @@ object UrlInput {
         val looksLikeHost = ' ' !in s && !unsafe.containsMatchIn(s) &&
             ('.' in s || s.startsWith("localhost"))
         return if (looksLikeHost) "https://$s"
-        else "https://www.google.com/search?q=" + URLEncoder.encode(s, "UTF-8")
+        else search + URLEncoder.encode(s, "UTF-8")
     }
 }
 

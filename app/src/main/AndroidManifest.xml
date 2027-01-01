@@ -16,7 +16,7 @@
         <data android:scheme="http"/><data android:scheme="https"/>
       </intent-filter>
     </activity>
-    <activity android:name=".PlayerActivity" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+    <activity android:name=".PlayerActivity" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
         android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"/>
   </application>
 </manifest>

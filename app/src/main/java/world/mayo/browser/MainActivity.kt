@@ -27,6 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.DownloadManager
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import android.view.ViewGroup
 import android.webkit.*
 
@@ -40,7 +45,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) intent.dataString?.let { if (vm.current.home) vm.current.load(it) else vm.newTab(it) }
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { Browser(vm) }
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.background(Brush.linearGradient(listOf(Color(0x44F6C945), Color(0x22E53935), Color.Transparent)))) {
+                        CompositionLocalProvider(LocalGlass provides vm.store.glass) { Browser(vm) }
+                    }
+                }
             }
         }
     }
@@ -58,15 +67,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         intent.dataString?.let { vm.newTab(it) }
     }
-}
-
-/** Glass without backdrop blur: cheap on every device. */
-@Composable
-fun Modifier.glass(): Modifier {
-    val base = MaterialTheme.colorScheme.surfaceVariant
-    val shape = RoundedCornerShape(24.dp)
-    return background(Brush.verticalGradient(listOf(base.copy(alpha = .9f), base.copy(alpha = .6f))), shape)
-        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f), shape)
 }
 
 @Composable
@@ -97,7 +97,7 @@ fun Browser(vm: BrowserViewModel) {
             when {
                 panel == "tabs" -> LazyColumn(Modifier.padding(12.dp)) {
                     items(vm.tabs, key = { it.id }) { t ->
-                        Entry(t.title, t.url, { vm.select(t); panel = null }) { vm.close(t) }
+                        Entry(if (t.incognito) "Privat · ${t.title}" else t.title, t.url, { vm.select(t); panel = null }) { vm.close(t) }
                     }
                     item { Button({ vm.newTab(); panel = null }) { Text("+ Tab baru") } }
                 }
@@ -108,13 +108,14 @@ fun Browser(vm: BrowserViewModel) {
                         items(list) { p -> Entry(p.title, p.url, { open(p.url) }) { list.remove(p); store.save() } }
                     }
                 }
+                panel == "settings" -> SettingsPanel(store)
                 panel == "videos" -> LazyColumn(Modifier.padding(12.dp)) {
                     items(tab.videos) { url ->
                         Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().glass().padding(12.dp)) {
                             Text(url, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Row {
                                 TextButton({
-                                    val i = Intent(context, PlayerActivity::class.java).putExtra("url", url)
+                                    val i = Intent(context, PlayerActivity::class.java).putExtra("url", url).putExtra("private", tab.incognito)
                                     vm.headers(tab, url).forEach { (k, v) -> i.putExtra(k, v) }
                                     context.startActivity(i)
                                 }) { Text("Putar") }
@@ -150,12 +151,21 @@ fun Browser(vm: BrowserViewModel) {
                     TextButton({ closeFind() }) { Text("✕") }
                 }
             }
-            OutlinedTextField(
+            val ink = MaterialTheme.colorScheme.onSurface
+            BasicTextField(
                 value = text, onValueChange = { text = it }, singleLine = true,
-                placeholder = { Text("Cari atau ketik alamat") },
-                shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = ink, fontSize = 15.sp), cursorBrush = SolidColor(ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { focus.clearFocus(); open(text) })
+                keyboardActions = KeyboardActions(onGo = { focus.clearFocus(); open(text) }),
+                modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
+                    .background(ink.copy(alpha = .08f), CircleShape).padding(horizontal = 16.dp, vertical = 12.dp),
+                decorationBox = { field ->
+                    Box {
+                        if (text.isEmpty()) Text(if (tab.incognito) "Mode privat" else "Cari atau ketik alamat",
+                            color = ink.copy(alpha = .6f), fontSize = 15.sp)
+                        field()
+                    }
+                }
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 TextButton({ tab.web?.goBack() }, enabled = !tab.home && tab.canBack) { Text("‹", fontSize = 24.sp) }
@@ -187,6 +197,8 @@ fun Browser(vm: BrowserViewModel) {
                                 context.startActivity(Intent.createChooser(send, null))
                             }
                         }
+                        if (vm.privateSupported) item("Tab privat baru") { panel = null; vm.newTab(incognito = true) }
+                        item("Pengaturan") { panel = "settings" }
                         item("Bookmark") { panel = "marks" }
                         item("Riwayat") { panel = "history" }
                         item("Unduhan") { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
@@ -205,6 +217,7 @@ fun Browser(vm: BrowserViewModel) {
         confirmButton = {
             TextButton({
                 store.history.clear(); store.save()
+                context.getSharedPreferences("positions", 0).edit().clear().apply()
                 CookieManager.getInstance().removeAllCookies(null)
                 WebStorage.getInstance().deleteAllData()
                 vm.tabs.forEach { it.web?.clearCache(true); it.web?.clearHistory() }
