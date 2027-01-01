@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         vm.context.baseContext = this
-        if (savedInstanceState == null) intent.dataString?.let { vm.current.load(it) }
+        if (savedInstanceState == null) intent.dataString?.let { if (vm.current.home) vm.current.load(it) else vm.newTab(it) }
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { Browser(vm) }
@@ -45,7 +45,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() { vm.saveSession(); super.onStop() }
+    override fun onStart() { super.onStart(); vm.current.web?.onResume() }
+    override fun onStop() { vm.saveSession(); vm.current.web?.onPause(); super.onStop() }
 
     override fun onDestroy() {
         vm.exitFullscreen()
