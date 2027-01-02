@@ -223,7 +223,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun hideElements(view: WebView, tab: Tab) {
-        if (!store.ads) return
+        if (!store.ads || !store.cosmetic) return
         viewModelScope.launch {
             val css = withContext(Dispatchers.Default) { adblock.cosmeticCss(tab.pageHost) }
             if (css.isNotEmpty()) view.evaluateJavascript(

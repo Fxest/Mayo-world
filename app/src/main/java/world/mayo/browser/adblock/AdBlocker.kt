@@ -39,11 +39,17 @@ class AdBlocker(context: Context, private val scope: CoroutineScope, private val
     private val log = ArrayDeque<Blocked>()
 
     @Synchronized fun log(url: String, page: String, reason: String) {
+        val count = today() + 1
+        prefs.edit().putLong("day", day()).putInt("count", count).apply()
         log.addFirst(Blocked(url, page, reason))
         if (log.size > 200) log.removeLast()
     }
     @Synchronized fun entries(): List<Blocked> = log.toList()
     @Synchronized fun clearLog() = log.clear()
+
+    private fun day() = System.currentTimeMillis().let { (it + java.util.TimeZone.getDefault().getOffset(it)) / 86_400_000 }
+    fun today() = if (prefs.getLong("day", 0) == day()) prefs.getInt("count", 0) else 0
+    fun ruleCount() = engine.rules
 
     fun allowDomain(host: String) = saveDomains(domains + host)
     fun disallowDomain(host: String) = saveDomains(domains - host)

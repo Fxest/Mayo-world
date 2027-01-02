@@ -180,7 +180,12 @@ fun Browser(vm: BrowserViewModel) {
                         }
                     }
                     panel == "downloads" -> Downloads(context)
-                    panel == "settings" -> SettingsHub(store, { panel = "filters" }) { panel = "blocklog" }
+                    panel == "settings" -> SettingsHub(store, { panel = "filters" }, { panel = "blocklog" }) { panel = "center" }
+                    panel == "center" -> world.mayo.browser.adblock.AdBlockCenter(
+                        vm.adblock, vm.filters, store,
+                        if (tab.home) null else world.mayo.browser.adblock.hostOf(tab.url).removePrefix("www."),
+                        { tab.web?.let(vm::applySettings); tab.web?.reload() }, { panel = "filters" }, { panel = "blocklog" },
+                        { panel = null; vm.startPicker() })
                     panel == "blocklog" -> world.mayo.browser.adblock.LogScreen(vm.adblock) { tab.web?.reload() }
                     panel == "filters" -> world.mayo.browser.adblock.FilterScreen(vm.filters)
                     panel == "videos" -> LazyColumn(contentPadding = pad) {
@@ -296,7 +301,7 @@ fun Browser(vm: BrowserViewModel) {
                 },
                 Action("Pilih elemen", Icons.Default.Clear, enabled = web && store.ads) { vm.startPicker() },
                 Action("Batalkan sembunyi", Icons.Default.Refresh, enabled = vm.lastRule != null) { vm.undoRule() },
-                Action("Log iklan", Icons.Default.Info) { panel = "blocklog" },
+                Action("AdBlock Center", Icons.Default.Info) { panel = "center" },
                 Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
                 Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
             )
