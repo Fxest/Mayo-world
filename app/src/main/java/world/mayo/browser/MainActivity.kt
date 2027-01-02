@@ -1,6 +1,11 @@
 package world.mayo.browser
 
 import android.content.Intent
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.ui.graphics.luminance
@@ -123,32 +128,26 @@ fun Browser(vm: BrowserViewModel) {
         if (panel != null && store.anim) { appear.snapTo(0f); appear.animateTo(1f) } else appear.snapTo(1f)
     }
 
+    var typing by remember { mutableStateOf(false) }
+    var barPx by remember { mutableIntStateOf(0) }
+    val onPage = !tab.home && panel == null && !full
+    val barShown = onPage && (vm.barVisible || typing || find != null)
+    val shift by animateIntAsState(if (barShown) barPx else 0, label = "bar")
+
+    // Status bar takes the colour of the page being shown.
+    val pageColor = tab.color.takeIf { onPage }
+    val lightBars = (pageColor ?: MaterialTheme.colorScheme.background).luminance() > .5f
+    LaunchedEffect(lightBars, store.theme) {
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars = lightBars
+    }
+    pageColor?.let { Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(it)) }
+
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .background(Brush.linearGradient(listOf(Color(0x33F6C945), Color(0x18E53935), Color.Transparent)))
         ) {
-            if (!tab.home && panel == null && !full) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().glass().padding(start = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (tab.url.startsWith("https")) Icons.Default.Lock else Icons.Default.Info, null, Modifier.size(16.dp))
-                    Field(text, { text = it }, "Cari atau ketik alamat", { open(text) }, Modifier.weight(1f).padding(horizontal = 10.dp))
-                    if (tab.videos.isNotEmpty()) TextButton({ panel = "videos" }) { Text("▶ ${tab.videos.size}") }
-                    IconButton({ if (tab.progress < 100) tab.web?.stopLoading() else tab.web?.reload() }) {
-                        Icon(if (tab.progress < 100) Icons.Default.Close else Icons.Default.Refresh, "Muat ulang")
-                    }
-                }
-                find?.let { q ->
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Field(q, { find = it; tab.web?.findAllAsync(it) }, "Cari di halaman", { tab.web?.findNext(true) }, Modifier.weight(1f))
-                        TextButton({ tab.web?.findNext(true) }) { Text("↓") }
-                        TextButton({ closeFind() }) { Text("✕") }
-                    }
-                }
-                if (tab.progress < 100)
-                    LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
               Box(Modifier.fillMaxSize().padding(bottom = if (store.floating) 0.dp else 70.dp)
                   .then(if (onWeb) Modifier else Modifier.hazeSource(haze)).background(MaterialTheme.colorScheme.background)
                   .then(if (panel != null) Modifier.graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 80f } else Modifier)) {
@@ -192,7 +191,8 @@ fun Browser(vm: BrowserViewModel) {
                     else -> key(tab.id, tab.generation) {
                         AndroidView(
                             factory = { (tab.web ?: vm.createWeb(tab)).also { (it.parent as? ViewGroup)?.removeView(it) } },
-                            modifier = Modifier.fillMaxSize()
+                            // Moved, not resized, so the page never reflows while the bar hides.
+                            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift) }
                         )
                     }
                 }
@@ -208,6 +208,31 @@ fun Browser(vm: BrowserViewModel) {
                 Action("Beranda", Icons.Default.Home, on = panel == null && tab.home) { panel = null; tab.home = true }
             ))
             }
+        }
+        AnimatedVisibility(
+            barShown, Modifier.align(Alignment.TopCenter).clipToBounds(),
+            enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()
+        ) {
+            Column(Modifier.onSizeChanged { barPx = it.height }) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().glass().padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (tab.url.startsWith("https")) Icons.Default.Lock else Icons.Default.Info, null, Modifier.size(16.dp))
+                    Field(text, { text = it }, "Cari atau ketik alamat", { open(text) }, Modifier.weight(1f).padding(horizontal = 10.dp).onFocusChanged { typing = it.isFocused })
+                    if (tab.videos.isNotEmpty()) TextButton({ panel = "videos" }) { Text("▶ ${tab.videos.size}") }
+                    IconButton({ if (tab.progress < 100) tab.web?.stopLoading() else tab.web?.reload() }) {
+                        Icon(if (tab.progress < 100) Icons.Default.Close else Icons.Default.Refresh, "Muat ulang")
+                    }
+                }
+                find?.let { q ->
+                    Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().glass().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Field(q, { find = it; tab.web?.findAllAsync(it) }, "Cari di halaman", { tab.web?.findNext(true) }, Modifier.weight(1f))
+                        TextButton({ tab.web?.findNext(true) }) { Text("↓") }
+                        TextButton({ closeFind() }) { Text("✕") }
+                    }
+                }
+                if (tab.progress < 100)
+                    LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
+                        }
         }
         if (!tab.home && panel == null && !full && tab.videos.isNotEmpty())
             FloatingActionButton({ panel = "videos" }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 100.dp),

@@ -21,6 +21,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
     var home by mutableStateOf(true)
+    var color by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
     var generation by mutableIntStateOf(0)
     val videos = mutableStateListOf<String>()
     var web: WebView? = null
@@ -127,6 +128,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         fullscreenDone = null
     }
 
+    private fun readColor(view: WebView, tab: Tab) = view.evaluateJavascript(PAGE_COLOR) { result ->
+        val n = Regex("\\d+").findAll(result).map { it.value.toInt() }.toList()
+        if (result.startsWith("\"rgb") && n.size >= 3) tab.color = androidx.compose.ui.graphics.Color(n[0], n[1], n[2])
+    }
+
     fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
         if (tab.incognito) WebViewCompat.setProfile(web, "private")
         tab.web = web
@@ -152,6 +158,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
                 tab.videos.clear()
+                tab.color = null
                 barVisible = true
                 scrolled = false
             }
@@ -160,7 +167,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
             }
+            override fun onPageCommitVisible(view: WebView, url: String) = readColor(view, tab)
             override fun onPageFinished(view: WebView, url: String) {
+                readColor(view, tab)
                 if (url.startsWith("http") && !tab.incognito) store.visit(url, view.title ?: url)
                 if (store.ads && store.strong) view.evaluateJavascript(
                     "(()=>{const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^=div-gpt-ad],[id^=google_ads],iframe[src*=doubleclick],[class*=sticky-ad],[class*=ad-banner]{display:none!important}';document.head.appendChild(s)})()", null)
@@ -208,3 +217,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() { tabs.forEach { it.web?.destroy() } }
 }
+
+/** theme-color of the page, else the background found at its top edge. */
+private const val PAGE_COLOR = """(function(){var m=document.querySelector('meta[name="theme-color"]'),c=m&&m.content;
+if(c){var d=document.createElement('i');d.style.color=c;document.body.appendChild(d);c=getComputedStyle(d).color;d.remove()}
+else{for(var e=document.elementFromPoint(innerWidth/2,1)||document.body;e;e=e.parentElement){
+c=getComputedStyle(e).backgroundColor;if(!/, 0\)$|transparent/.test(c))break;c=''}}return c||'rgb(255,255,255)'})()"""
