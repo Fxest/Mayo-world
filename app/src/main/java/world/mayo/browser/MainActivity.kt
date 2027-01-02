@@ -279,6 +279,10 @@ fun Browser(vm: BrowserViewModel) {
                 Action("Cari di halaman", Icons.Default.Search, enabled = web) { find = "" },
                 Action("Layar penuh", Icons.Default.PlayArrow) { full = true; toast("Tekan kembali untuk keluar") },
                 Action("Blokir iklan", Icons.Default.Warning, on = store.ads) { store.ads = !store.ads; toggled() },
+                Action("AdBlock situs ini", Icons.Default.Check, enabled = web && store.ads,
+                    on = web && !vm.adblock.isAllowed(world.mayo.browser.adblock.hostOf(tab.url))) {
+                    vm.adblock.toggleSite(world.mayo.browser.adblock.hostOf(tab.url)); tab.web?.reload()
+                },
                 Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
                 Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
             )

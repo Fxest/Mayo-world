@@ -34,6 +34,9 @@ fun typeOf(url: String, mainFrame: Boolean, headers: Map<String, String>): Type 
     }
 }
 
+private val domainRule = Regex("^\\|\\|([a-z0-9.-]+)\\^$")
+private val spaces = Regex("\\s+")
+
 class Rule(
     val raw: String, val pattern: String, val exception: Boolean = false, val important: Boolean = false,
     private val types: Set<Type> = emptySet(), private val notTypes: Set<Type> = emptySet(),
@@ -41,7 +44,9 @@ class Rule(
     private val domains: List<String> = emptyList(), private val notDomains: List<String> = emptyList()
 ) {
     /** Set for "||domain^" rules, which need no pattern test. */
-    val domain: String? = Regex("^\\|\\|([a-z0-9.-]+)\\^$").find(pattern)?.groupValues?.get(1)
+    val domain: String? = domainRule.find(pattern)?.groupValues?.get(1)
+    private val literal = if (domain != null || pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/')) ""
+        else pattern.split('*', '^', '|').maxByOrNull { it.length }.orEmpty()
 
     private val regex by lazy {
         if (pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/'))
@@ -72,7 +77,7 @@ class Rule(
         if (thirdParty != null && thirdParty != (r.pageHost.isNotEmpty() && siteOf(host) != siteOf(r.pageHost))) return false
         if (domains.isNotEmpty() && suffixes(r.pageHost).none { it in domains }) return false
         if (suffixes(r.pageHost).any { it in notDomains }) return false
-        return domain != null || regex?.containsMatchIn(url) == true
+        return domain != null || literal in url && regex?.containsMatchIn(url) == true
     }
 }
 
@@ -85,7 +90,7 @@ private val typeNames = mapOf(
 
 /** Returns null for syntax we do not support: skipping is safer than guessing. */
 fun parseNetwork(line: String): Rule? {
-    val parts = line.split(Regex("\\s+"))
+    val parts = line.split(spaces)
     if (parts.size > 1) {
         val host = parts[1].lowercase()
         val hosts = parts[0] in setOf("0.0.0.0", "127.0.0.1", "::", "::1") && '.' in host && host != "0.0.0.0" && !host.endsWith(".localdomain")
@@ -118,5 +123,6 @@ fun parseNetwork(line: String): Rule? {
         pattern = pattern.substring(0, dollar)
     }
     if (pattern.isEmpty() || pattern == "*" && types.isEmpty() && domains.isEmpty()) return null
-    return Rule(line, pattern.lowercase(), exception, important, types, notTypes, third, domains, notDomains)
+    return Rule(line, pattern.lowercase(), exception, important, types.ifEmpty { emptySet() }, notTypes.ifEmpty { emptySet() },
+        third, domains.ifEmpty { emptyList() }, notDomains.ifEmpty { emptyList() })
 }

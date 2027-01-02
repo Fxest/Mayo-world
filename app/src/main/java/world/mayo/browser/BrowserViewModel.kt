@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import world.mayo.browser.adblock.*
 import androidx.webkit.*
 
 class Pending(val name: String, val start: (String) -> Unit)
@@ -22,6 +23,8 @@ class Tab(val id: Int, val incognito: Boolean = false) {
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
     var home by mutableStateOf(true)
+    @Volatile var pageHost = ""
+    val autoJumps = ArrayDeque<Long>()
     var color by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
     var generation by mutableIntStateOf(0)
     val videos = mutableStateListOf<String>()
@@ -39,6 +42,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     val filters = world.mayo.browser.adblock.FilterManager(app, viewModelScope).also { it.autoUpdate() }
+    val adblock = world.mayo.browser.adblock.AdBlocker(app, viewModelScope, filters).also { filters.onChanged = it::reload; it.reload() }
     /** Bumped when the in-page player asks for the video list. */
     var videoRequest by mutableIntStateOf(0)
     var scrolled by mutableStateOf(false)
@@ -155,6 +159,61 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         WebViewCompat.addDocumentStartJavaScript(web, script, setOf("*"))
     }
 
+    private fun blockedResponse(type: Type): WebResourceResponse {
+        val empty = "".byteInputStream()
+        if (!store.shell) return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), empty)
+        val mime = when (type) {
+            Type.SCRIPT -> "application/javascript"
+            Type.STYLESHEET -> "text/css"
+            Type.SUBDOCUMENT -> "text/html"
+            else -> "text/plain"
+        }
+        return WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), empty)
+    }
+
+    /** Script-driven jumps to another site: ad targets, or the third one within five seconds. */
+    private fun isAdRedirect(tab: Tab, r: WebResourceRequest): Boolean {
+        val url = r.url.toString()
+        val from = tab.pageHost
+        if (!store.ads || !store.popups || r.hasGesture() || from.isEmpty() || adblock.isAllowed(from) ||
+            siteOf(r.url.host.orEmpty()) == siteOf(from)) return false
+        if (adblock.blocks(url, from, Type.DOCUMENT) || adblock.blocksPopup(url, from)) return true
+        // Server redirects are how sign-in and payment pages work, so they are not counted.
+        if (r.isRedirect) return false
+        val now = SystemClock.elapsedRealtime()
+        tab.autoJumps.addLast(now)
+        while (now - tab.autoJumps.first() > 5000) tab.autoJumps.removeFirst()
+        return tab.autoJumps.size >= 3
+    }
+
+    /** With the blocker off for a page, WebView's default window handling is used. */
+    private fun guardPopups(web: WebView, tab: Tab) =
+        web.settings.setSupportMultipleWindows(store.ads && store.popups && !adblock.isAllowed(tab.pageHost))
+
+    /** Reads the address a new window wants, then opens it in a tab unless it is an ad. */
+    private fun openPopup(tab: Tab, result: Message) {
+        val probe = WebView(context)
+        var handled = false
+        fun take(url: String) {
+            if (handled || url == "about:blank") return
+            handled = true
+            if (url.startsWith("http") && !adblock.blocksPopup(url, tab.pageHost)) newTab(url, tab.incognito)
+            else Toast.makeText(getApplication(), "Popup diblokir", Toast.LENGTH_SHORT).show()
+            Handler(Looper.getMainLooper()).post { probe.destroy() }
+        }
+        probe.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
+                take(r.url.toString())
+                return true
+            }
+            override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
+                if (url != "about:blank") { view.stopLoading(); take(url) }
+            }
+        }
+        (result.obj as WebView.WebViewTransport).webView = probe
+        result.sendToTarget()
+    }
+
     fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
         if (tab.incognito) WebViewCompat.setProfile(web, "private")
         tab.web = web
@@ -169,6 +228,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             allowContentAccess = false
         }
         applySettings(web)
+        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        guardPopups(web, tab)
         addPlayer(web, tab)
         // Flip the bar only after a sustained drag, so small reversals don't make it jitter.
         var travel = 0
@@ -181,6 +242,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
                 tab.videos.clear()
+                tab.pageHost = hostOf(url)
+                guardPopups(view, tab)
                 tab.color = null
                 barVisible = true
                 scrolled = false
@@ -199,14 +262,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val url = r.url.toString()
-                if (store.ads && !r.isForMainFrame && isAd(r.url.host ?: ""))
-                    return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
+                val headers = r.requestHeaders.orEmpty()
+                if (r.isForMainFrame) tab.pageHost = r.url.host.orEmpty()
+                else if (store.ads && (url.startsWith("http")) && !isProtectedMedia(url, headers)) {
+                    val type = typeOf(url, false, headers)
+                    if (adblock.blocks(url, tab.pageHost, type)) return blockedResponse(type)
+                }
                 if (isVideo(url)) view.post { if (url !in tab.videos) tab.videos.add(url) }
                 return null
             }
             override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
                 val scheme = r.url.scheme
-                if (scheme == "http" || scheme == "https") return store.ads && store.strong && isAd(r.url.host ?: "")
+                if (scheme == "http" || scheme == "https") return r.isForMainFrame && isAdRedirect(tab, r)
                 if (r.hasGesture() && (scheme == "mailto" || scheme == "tel")) runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, r.url))
                 }
@@ -221,6 +288,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                if (isUserGesture) openPopup(tab, resultMsg)
+                return isUserGesture
+            }
             override fun onProgressChanged(view: WebView, p: Int) { tab.progress = p }
             override fun onReceivedTitle(view: WebView, title: String) { tab.title = title }
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {

@@ -22,7 +22,7 @@ fun FilterScreen(m: FilterManager) {
     LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 120.dp)) {
         item {
             Text("Filter AdBlock", fontSize = 22.sp)
-            Text("Filter diunduh dan disimpan, tetapi belum dipakai untuk memblokir (Fase 3).", fontSize = 13.sp)
+            Text("Aturan jaringan dari filter aktif dipakai untuk memblokir. Penyembunyian elemen menyusul di Fase 5.", fontSize = 13.sp)
             Button({ m.update() }, Modifier.padding(vertical = 8.dp), enabled = !m.busy) {
                 Text(if (m.busy) "Memperbarui…" else "Update semua")
             }

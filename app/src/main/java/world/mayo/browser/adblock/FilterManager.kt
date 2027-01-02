@@ -36,6 +36,8 @@ class FilterManager(private val context: Context, private val scope: CoroutineSc
     private val prefs = context.getSharedPreferences("filters", 0)
     private val dir = File(context.filesDir, "filters").apply { mkdirs() }
     val lists = mutableStateListOf<FilterList>().apply { addAll(read()) }
+    /** Called when the set of active rules may have changed. */
+    var onChanged: () -> Unit = {}
     var busy by mutableStateOf(false)
         private set
     var manual by mutableStateOf(File(dir, "manual.txt").let { if (it.exists()) it.readText() else "" })
@@ -71,6 +73,7 @@ class FilterManager(private val context: Context, private val scope: CoroutineSc
 
     fun toggle(list: FilterList) {
         put(list.copy(on = !list.on))
+        onChanged()
         if (!list.on && list.updated == 0L) update(listOf(list.id))
     }
 
@@ -89,6 +92,7 @@ class FilterManager(private val context: Context, private val scope: CoroutineSc
         lists.removeAll { it.id == list.id }
         File(dir, "${list.id}.txt").delete()
         save()
+        onChanged()
     }
 
     fun saveManual(text: String) {
@@ -99,6 +103,7 @@ class FilterManager(private val context: Context, private val scope: CoroutineSc
                 val e = Engine().apply { load(text.lineSequence()) }
                 "${e.rules} aturan tersimpan, ${e.skipped} tidak didukung"
             }
+            onChanged()
         }
     }
 
@@ -125,7 +130,7 @@ class FilterManager(private val context: Context, private val scope: CoroutineSc
                         { now.copy(error = it.message ?: "Gagal mengunduh") }
                     ))
                 }
-            } finally { busy = false }
+            } finally { busy = false; onChanged() }
         }
     }
 

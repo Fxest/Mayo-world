@@ -5,6 +5,7 @@ data class Decision(val verdict: Verdict, val rule: String? = null)
 enum class Scope { SITE, DOMAIN, URL }
 
 private val word = Regex("[a-z0-9%]{3,}")
+private val hideMark = Regex("#@?#")
 
 /** Domain rules by hash, the rest by one token that must appear whole in the URL. */
 private class Index {
@@ -58,7 +59,7 @@ class Engine(private val cacheSize: Int = 2000) {
     private fun add(line: String) {
         if (line.startsWith("## ") || line.startsWith('#') && !line.startsWith("##") && !line.startsWith("#@#")) return
         if (listOf("#?#", "#$#", "##+js", "#@?#", "#%#", "##^").any { it in line }) { skipped++; return }
-        val cut = Regex("#@?#").find(line)
+        val cut = hideMark.find(line)
         if (cut != null) {
             val names = line.substring(0, cut.range.first).lowercase().split(',').filter { it.isNotEmpty() }
             val c = Cosmetic(line.substring(cut.range.last + 1), names.filter { !it.startsWith('~') },

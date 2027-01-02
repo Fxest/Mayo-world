@@ -17,3 +17,12 @@ class FilterTest {
         assertTrue(looksLikeList("! x\n||a.com^"))
     }
 }
+
+class MediaTest {
+    @org.junit.Test fun protection() {
+        for (u in listOf("a.m3u8", "a.mpd", "a.mp4?x=1", "a.ts", "a.key?t=2"))
+            org.junit.Assert.assertTrue(u, isProtectedMedia("https://ads.com/$u", emptyMap()))
+        org.junit.Assert.assertTrue(isProtectedMedia("https://ads.com/v", mapOf("Range" to "bytes=0-")))
+        org.junit.Assert.assertFalse(isProtectedMedia("https://ads.com/a.js", emptyMap()))
+    }
+}

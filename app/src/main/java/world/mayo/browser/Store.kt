@@ -31,6 +31,8 @@ class Store(c: Context) {
     var icon by p.int("icon", 0)
     var haptics by p.bool("haptics", true)
     var strong by p.bool("strong", false)
+    var popups by p.bool("popups", true)
+    var shell by p.bool("shell", false)
     var zoom by p.float("zoom", 100f)
     var images by p.bool("images", true)
     var restore by p.bool("restore", true)
@@ -47,7 +49,7 @@ class Store(c: Context) {
         js = true; ads = true; desktop = false; engine = 0; UrlInput.search = engines[0].second
         glass = presets.getValue("Default"); blur = true; theme = 2; progressive = true; radius = 25f
         floating = true; hz = 0; autoScale = true; scale = 1f; font = 1f; family = 0; haptics = true
-        strong = false; zoom = 100f; images = true; restore = true; statusBar = true; tabList = false
+        strong = false; popups = true; shell = false; zoom = 100f; images = true; restore = true; statusBar = true; tabList = false
         anim = true; cookies3 = true; wifiOnly = false; askDownload = true; notify = true; folder = false
         save()
     }

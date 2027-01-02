@@ -75,7 +75,9 @@ fun SettingsHub(s: Store, openFilters: () -> Unit) {
         when (page) {
             "Iklan" -> {
                 Option("Kelola filter", "EasyList, filter kustom, dan aturan manual") { openFilters() }
-                Option("Blokir iklan", "Daftar domain iklan dan pelacak", s.ads) { s.ads = !s.ads; s.save() }
+                Option("Blokir iklan", "Filter iklan dan pelacak", s.ads) { s.ads = !s.ads; s.save() }
+                Option("Blokir popup & pengalihan", "Matikan jika login atau pembayaran lewat popup gagal", s.popups) { s.popups = !s.popups }
+                Option("Mode anti-deteksi", "Jawab iklan dengan isi kosong, bukan 204", s.shell) { s.shell = !s.shell }
                 Option("Blokir lebih kuat", "Sembunyikan banner menempel dan tolak pengalihan iklan", s.strong) { s.strong = !s.strong }
             }
             "Penjelajahan" -> {
