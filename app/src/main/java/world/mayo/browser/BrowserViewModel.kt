@@ -42,7 +42,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     val filters = world.mayo.browser.adblock.FilterManager(app, viewModelScope).also { it.autoUpdate() }
-    val adblock = world.mayo.browser.adblock.AdBlocker(app, viewModelScope, filters).also { filters.onChanged = it::reload; it.reload() }
+    val adblock = world.mayo.browser.adblock.AdBlocker(app, viewModelScope, filters).also { filters.onChanged = it::reload; it.strict = { store.strict }; it.reload() }
     /** Bumped when the in-page player asks for the video list. */
     var videoRequest by mutableIntStateOf(0)
     var scrolled by mutableStateOf(false)
@@ -198,7 +198,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             if (handled || url == "about:blank") return
             handled = true
             if (url.startsWith("http") && !adblock.blocksPopup(url, tab.pageHost)) newTab(url, tab.incognito)
-            else Toast.makeText(getApplication(), "Popup diblokir", Toast.LENGTH_SHORT).show()
+            else {
+                if (!tab.incognito) adblock.log(url, tab.pageHost, "popup")
+                Toast.makeText(getApplication(), "Popup diblokir", Toast.LENGTH_SHORT).show()
+            }
             Handler(Looper.getMainLooper()).post { probe.destroy() }
         }
         probe.webViewClient = object : WebViewClient() {
@@ -266,7 +269,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.isForMainFrame) tab.pageHost = r.url.host.orEmpty()
                 else if (store.ads && (url.startsWith("http")) && !isProtectedMedia(url, headers)) {
                     val type = typeOf(url, false, headers)
-                    if (adblock.blocks(url, tab.pageHost, type)) return blockedResponse(type)
+                    val why = adblock.reason(url, tab.pageHost, type)
+                    if (why != null) {
+                        if (!tab.incognito) adblock.log(url, tab.pageHost, why)
+                        return blockedResponse(type)
+                    }
                 }
                 if (isVideo(url)) view.post { if (url !in tab.videos) tab.videos.add(url) }
                 return null

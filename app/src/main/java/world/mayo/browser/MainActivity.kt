@@ -170,7 +170,8 @@ fun Browser(vm: BrowserViewModel) {
                         }
                     }
                     panel == "downloads" -> Downloads(context)
-                    panel == "settings" -> SettingsHub(store) { panel = "filters" }
+                    panel == "settings" -> SettingsHub(store, { panel = "filters" }) { panel = "blocklog" }
+                    panel == "blocklog" -> world.mayo.browser.adblock.LogScreen(vm.adblock) { tab.web?.reload() }
                     panel == "filters" -> world.mayo.browser.adblock.FilterScreen(vm.filters)
                     panel == "videos" -> LazyColumn(contentPadding = pad) {
                         items(tab.videos) { url ->
@@ -283,6 +284,7 @@ fun Browser(vm: BrowserViewModel) {
                     on = web && !vm.adblock.isAllowed(world.mayo.browser.adblock.hostOf(tab.url))) {
                     vm.adblock.toggleSite(world.mayo.browser.adblock.hostOf(tab.url)); tab.web?.reload()
                 },
+                Action("Log iklan", Icons.Default.Info) { panel = "blocklog" },
                 Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
                 Action("Hapus data", Icons.Default.Delete) { confirmClear = true }
             )

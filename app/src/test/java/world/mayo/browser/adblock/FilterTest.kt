@@ -26,3 +26,14 @@ class MediaTest {
         org.junit.Assert.assertFalse(isProtectedMedia("https://ads.com/a.js", emptyMap()))
     }
 }
+
+class StrictTest {
+    @org.junit.Test fun thirdParty() {
+        fun strict(url: String, type: Type = Type.SCRIPT) = isStrictBlock(url, "www.news.com", type)
+        org.junit.Assert.assertTrue(strict("https://x.tracker.io/a.js"))
+        org.junit.Assert.assertFalse(strict("https://static.news.com/a.js"))
+        org.junit.Assert.assertFalse(strict("https://cdnjs.cloudflare.com/a.js"))
+        org.junit.Assert.assertFalse(strict("https://accounts.google.com/gsi", Type.SUBDOCUMENT))
+        org.junit.Assert.assertFalse(strict("https://x.tracker.io/a.png", Type.IMAGE))
+    }
+}

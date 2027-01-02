@@ -55,7 +55,7 @@ private fun Option(title: String, sub: String? = null, on: Boolean? = null, clic
 }
 
 @Composable
-fun SettingsHub(s: Store, openFilters: () -> Unit) {
+fun SettingsHub(s: Store, openFilters: () -> Unit, openLog: () -> Unit) {
     val context = LocalContext.current
     var page by remember { mutableStateOf("") }
     var clearing by remember { mutableStateOf(false) }
@@ -77,6 +77,8 @@ fun SettingsHub(s: Store, openFilters: () -> Unit) {
                 Option("Kelola filter", "EasyList, filter kustom, dan aturan manual") { openFilters() }
                 Option("Blokir iklan", "Filter iklan dan pelacak", s.ads) { s.ads = !s.ads; s.save() }
                 Option("Blokir popup & pengalihan", "Matikan jika login atau pembayaran lewat popup gagal", s.popups) { s.popups = !s.popups }
+                Option("Log pemblokiran", "Lihat yang diblokir dan izinkan satu ketuk") { openLog() }
+                Option("Blokir pihak ketiga (ketat)", "Script dan frame dari situs lain. Bisa merusak sebagian situs", s.strict) { s.strict = !s.strict }
                 Option("Mode anti-deteksi", "Jawab iklan dengan isi kosong, bukan 204", s.shell) { s.shell = !s.shell }
                 Option("Blokir lebih kuat", "Sembunyikan banner menempel dan tolak pengalihan iklan", s.strong) { s.strong = !s.strong }
             }
