@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.webkit.*
 
 class Pending(val name: String, val start: (String) -> Unit)
@@ -37,6 +38,7 @@ class Tab(val id: Int, val incognito: Boolean = false) {
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
+    val filters = world.mayo.browser.adblock.FilterManager(app, viewModelScope).also { it.autoUpdate() }
     /** Bumped when the in-page player asks for the video list. */
     var videoRequest by mutableIntStateOf(0)
     var scrolled by mutableStateOf(false)

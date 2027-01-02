@@ -55,7 +55,7 @@ private fun Option(title: String, sub: String? = null, on: Boolean? = null, clic
 }
 
 @Composable
-fun SettingsHub(s: Store) {
+fun SettingsHub(s: Store, openFilters: () -> Unit) {
     val context = LocalContext.current
     var page by remember { mutableStateOf("") }
     var clearing by remember { mutableStateOf(false) }
@@ -74,6 +74,7 @@ fun SettingsHub(s: Store) {
         }
         when (page) {
             "Iklan" -> {
+                Option("Kelola filter", "EasyList, filter kustom, dan aturan manual") { openFilters() }
                 Option("Blokir iklan", "Daftar domain iklan dan pelacak", s.ads) { s.ads = !s.ads; s.save() }
                 Option("Blokir lebih kuat", "Sembunyikan banner menempel dan tolak pengalihan iklan", s.strong) { s.strong = !s.strong }
             }

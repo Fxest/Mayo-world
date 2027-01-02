@@ -170,7 +170,8 @@ fun Browser(vm: BrowserViewModel) {
                         }
                     }
                     panel == "downloads" -> Downloads(context)
-                    panel == "settings" -> SettingsHub(store)
+                    panel == "settings" -> SettingsHub(store) { panel = "filters" }
+                    panel == "filters" -> world.mayo.browser.adblock.FilterScreen(vm.filters)
                     panel == "videos" -> LazyColumn(contentPadding = pad) {
                         items(tab.videos) { url ->
                             Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().glass().padding(12.dp)) {
