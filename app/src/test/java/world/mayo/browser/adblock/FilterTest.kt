@@ -37,3 +37,10 @@ class StrictTest {
         org.junit.Assert.assertFalse(strict("https://x.tracker.io/a.png", Type.IMAGE))
     }
 }
+
+class CosmeticCssTest {
+    @org.junit.Test fun css() {
+        org.junit.Assert.assertEquals(".a{display:none!important}#b{display:none!important}",
+            hideCss(listOf(".a", "x{}", "div:has-text(ad)", "#b")))
+    }
+}

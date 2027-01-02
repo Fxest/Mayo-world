@@ -17,6 +17,9 @@ fun LogScreen(a: AdBlocker, reload: () -> Unit) {
     var entries by remember { mutableStateOf(a.entries()) }
     var domains by remember { mutableStateOf(a.domains) }
     var sites by remember { mutableStateOf(a.sites) }
+    var testUrl by remember { mutableStateOf("") }
+    var testPage by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { while (true) { delay(1000); entries = a.entries() } }
     fun changed() { domains = a.domains; sites = a.sites; reload() }
     LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 120.dp)) {
@@ -24,6 +27,15 @@ fun LogScreen(a: AdBlocker, reload: () -> Unit) {
             Text("Log pemblokiran", fontSize = 22.sp)
             Text("${entries.size} terakhir. Hanya di memori, hilang saat app ditutup. Tab privat tidak dicatat.", fontSize = 12.sp)
             TextButton({ a.clearLog(); entries = emptyList() }) { Text("Bersihkan log") }
+        }
+        item {
+            Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().glass().padding(12.dp)) {
+                Text("Penguji aturan")
+                OutlinedTextField(testUrl, { testUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("URL request") })
+                OutlinedTextField(testPage, { testPage = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Situs, mis. contoh.com") })
+                TextButton({ result = a.test(testUrl, testPage) }) { Text("Uji") }
+                if (result.isNotEmpty()) Text(result, fontSize = 12.sp)
+            }
         }
         if (domains.isNotEmpty() || sites.isNotEmpty()) item { Text("Pengecualian (ketuk untuk hapus)") }
         items(domains.toList()) { d -> TextButton({ a.disallowDomain(d); changed() }) { Text("✕ domain $d") } }

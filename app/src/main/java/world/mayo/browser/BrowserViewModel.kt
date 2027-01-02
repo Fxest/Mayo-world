@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.core.view.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
 import world.mayo.browser.adblock.*
 import androidx.webkit.*
 
@@ -44,6 +45,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val filters = world.mayo.browser.adblock.FilterManager(app, viewModelScope).also { it.autoUpdate() }
     val adblock = world.mayo.browser.adblock.AdBlocker(app, viewModelScope, filters).also { filters.onChanged = it::reload; it.strict = { store.strict }; it.reload() }
     /** Bumped when the in-page player asks for the video list. */
+    /** Selector waiting for the user's confirmation, and the last rule added by the picker. */
+    var picked by mutableStateOf<String?>(null)
+    var lastRule by mutableStateOf<String?>(null)
+    private var picking by mutableStateOf<Tab?>(null)
     var videoRequest by mutableIntStateOf(0)
     var scrolled by mutableStateOf(false)
     var barVisible by mutableStateOf(true)
@@ -217,6 +222,44 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         result.sendToTarget()
     }
 
+    private fun hideElements(view: WebView, tab: Tab) {
+        if (!store.ads) return
+        viewModelScope.launch {
+            val css = withContext(Dispatchers.Default) { adblock.cosmeticCss(tab.pageHost) }
+            if (css.isNotEmpty()) view.evaluateJavascript(
+                "(()=>{let s=document.getElementById('mayo-hide');if(!s){s=document.createElement('style');s.id='mayo-hide';" +
+                    "(document.head||document.documentElement).appendChild(s)}s.textContent=" + org.json.JSONObject.quote(css) + "})()", null)
+        }
+    }
+
+    fun startPicker() {
+        picking = current
+        current.web?.evaluateJavascript(PICKER_JS, null)
+        Toast.makeText(getApplication(), "Ketuk elemen yang mau disembunyikan. Tekan kembali untuk batal.", Toast.LENGTH_LONG).show()
+    }
+
+    fun finishPicker(hide: Boolean) {
+        val tab = picking ?: return
+        val selector = picked
+        if (hide && selector != null) {
+            val rule = hostOf(tab.url).removePrefix("www.") + "##" + selector
+            filters.saveManual((filters.manual.trimEnd() + "\n" + rule).trim())
+            lastRule = rule
+        }
+        tab.web?.evaluateJavascript("window.__mayoPick&&window.__mayoPick." + (if (hide) "hide()" else "stop()"), null)
+        picked = null
+        picking = null
+    }
+
+    val isPicking get() = picking != null
+
+    fun undoRule() {
+        val rule = lastRule ?: return
+        filters.saveManual(filters.manual.lines().filter { it != rule }.joinToString("\n"))
+        lastRule = null
+        current.web?.reload()
+    }
+
     fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
         if (tab.incognito) WebViewCompat.setProfile(web, "private")
         tab.web = web
@@ -234,6 +277,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         web.settings.javaScriptCanOpenWindowsAutomatically = false
         guardPopups(web, tab)
         addPlayer(web, tab)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            WebViewCompat.addWebMessageListener(web, "mayoPick", setOf("*")) { _, message, _, mainFrame, _ ->
+                // A page can post here too, so this only counts while picking and still needs a confirmation.
+                val selector = message.data.orEmpty()
+                if (mainFrame && picking === tab && selector.length in 1..300 && '{' !in selector && '\n' !in selector) picked = selector
+            }
         // Flip the bar only after a sustained drag, so small reversals don't make it jitter.
         var travel = 0
         web.setOnScrollChangeListener { _, _, y, _, old ->
@@ -256,9 +305,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
             }
-            override fun onPageCommitVisible(view: WebView, url: String) = readColor(view, tab)
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                readColor(view, tab)
+                hideElements(view, tab)
+            }
             override fun onPageFinished(view: WebView, url: String) {
                 readColor(view, tab)
+                hideElements(view, tab)
                 if (url.startsWith("http") && !tab.incognito) store.visit(url, view.title ?: url)
                 if (store.ads && store.strong) view.evaluateJavascript(
                     "(()=>{const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^=div-gpt-ad],[id^=google_ads],iframe[src*=doubleclick],[class*=sticky-ad],[class*=ad-banner]{display:none!important}';document.head.appendChild(s)})()", null)

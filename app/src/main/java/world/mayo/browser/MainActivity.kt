@@ -128,6 +128,16 @@ fun Browser(vm: BrowserViewModel) {
         if (panel != null && store.anim) { appear.snapTo(0f); appear.animateTo(1f) } else appear.snapTo(1f)
     }
 
+    BackHandler(vm.isPicking) { vm.finishPicker(false) }
+    vm.picked?.let { selector ->
+        AlertDialog(
+            onDismissRequest = { vm.finishPicker(false) },
+            title = { Text("Sembunyikan elemen ini?") },
+            text = { Text(selector, maxLines = 5) },
+            confirmButton = { TextButton({ vm.finishPicker(true) }) { Text("Sembunyikan") } },
+            dismissButton = { TextButton({ vm.finishPicker(false) }) { Text("Batal") } }
+        )
+    }
     LaunchedEffect(vm.videoRequest) { if (vm.videoRequest > 0) panel = "videos" }
     var typing by remember { mutableStateOf(false) }
     var barPx by remember { mutableIntStateOf(0) }
@@ -284,6 +294,8 @@ fun Browser(vm: BrowserViewModel) {
                     on = web && !vm.adblock.isAllowed(world.mayo.browser.adblock.hostOf(tab.url))) {
                     vm.adblock.toggleSite(world.mayo.browser.adblock.hostOf(tab.url)); tab.web?.reload()
                 },
+                Action("Pilih elemen", Icons.Default.Clear, enabled = web && store.ads) { vm.startPicker() },
+                Action("Batalkan sembunyi", Icons.Default.Refresh, enabled = vm.lastRule != null) { vm.undoRule() },
                 Action("Log iklan", Icons.Default.Info) { panel = "blocklog" },
                 Action("JavaScript", Icons.Default.Edit, on = store.js) { store.js = !store.js; toggled() },
                 Action("Hapus data", Icons.Default.Delete) { confirmClear = true }

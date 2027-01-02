@@ -95,6 +95,16 @@ class AdBlocker(context: Context, private val scope: CoroutineScope, private val
 
     fun blocks(url: String, pageHost: String, type: Type) = reason(url, pageHost, type) != null
 
+    fun cosmeticCss(host: String) = if (isAllowed(host)) "" else hideCss(engine.matchCosmetic(host))
+
+    /** Rule tester: what would happen to this address on this page. */
+    fun test(url: String, page: String): String {
+        val host = hostOf("https://" + page.substringAfter("://"))
+        return listOf(Type.SCRIPT, Type.IMAGE, Type.SUBDOCUMENT, Type.XHR, Type.POPUP).joinToString("\n") {
+            "${it.name.lowercase()}: ${reason(url.trim(), host, it)?.let { r -> "diblokir oleh $r" } ?: "lolos"}"
+        } + "\n${engine.matchCosmetic(host).size} aturan sembunyi elemen untuk $host"
+    }
+
     fun blocksPopup(url: String, pageHost: String) =
         blocks(url, pageHost, Type.POPUP) || blocks(url, pageHost, Type.SUBDOCUMENT)
 }
