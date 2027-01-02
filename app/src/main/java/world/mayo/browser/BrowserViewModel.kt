@@ -224,12 +224,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun hideElements(view: WebView, tab: Tab) {
         if (!store.ads || !store.cosmetic) return
-        viewModelScope.launch {
+        view.evaluateJavascript("!!document.getElementById('mayo-hide')") { present -> if (present != "true") viewModelScope.launch {
             val css = withContext(Dispatchers.Default) { adblock.cosmeticCss(tab.pageHost) }
             if (css.isNotEmpty()) view.evaluateJavascript(
                 "(()=>{let s=document.getElementById('mayo-hide');if(!s){s=document.createElement('style');s.id='mayo-hide';" +
                     "(document.head||document.documentElement).appendChild(s)}s.textContent=" + org.json.JSONObject.quote(css) + "})()", null)
-        }
+        } }
     }
 
     fun startPicker() {
