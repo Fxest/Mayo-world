@@ -37,6 +37,8 @@ class Tab(val id: Int, val incognito: Boolean = false) {
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
+    /** Bumped when the in-page player asks for the video list. */
+    var videoRequest by mutableIntStateOf(0)
     var scrolled by mutableStateOf(false)
     var barVisible by mutableStateOf(true)
     /** WebViews outlive the Activity, so its context is swapped in and out. */
@@ -123,6 +125,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         activity?.let {
             WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars())
         }
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         fullscreen = null
         fullscreenDone?.onCustomViewHidden()
         fullscreenDone = null
@@ -131,6 +134,23 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private fun readColor(view: WebView, tab: Tab) = view.evaluateJavascript(PAGE_COLOR) { result ->
         val n = Regex("\\d+").findAll(result).map { it.value.toInt() }.toList()
         if (result.startsWith("\"rgb") && n.size >= 3) tab.color = androidx.compose.ui.graphics.Color(n[0], n[1], n[2])
+    }
+
+    private fun addPlayer(web: WebView, tab: Tab) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        // Any page can post here, so a message only lists a video; playing or saving it still takes a tap.
+        WebViewCompat.addWebMessageListener(web, "mayoVideo", setOf("*")) { _, message, _, _, _ ->
+            val json = runCatching { org.json.JSONObject(message.data ?: "") }.getOrNull() ?: return@addWebMessageListener
+            val src = json.optString("src")
+            if (src.startsWith("http") && src !in tab.videos && tab.videos.size < 30) tab.videos.add(src)
+            if (json.optBoolean("open")) {
+                if (tab.videos.isEmpty()) Toast.makeText(getApplication(), "Video ini tidak punya alamat yang bisa diputar ulang atau diunduh", Toast.LENGTH_LONG).show()
+                else { exitFullscreen(); videoRequest++ }
+            }
+        }
+        val script = getApplication<Application>().assets.open("player.js").bufferedReader().use { it.readText() }
+        WebViewCompat.addDocumentStartJavaScript(web, script, setOf("*"))
     }
 
     fun createWeb(tab: Tab): WebView = WebView(context).also { web ->
@@ -147,6 +167,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             allowContentAccess = false
         }
         applySettings(web)
+        addPlayer(web, tab)
         // Flip the bar only after a sustained drag, so small reversals don't make it jitter.
         var travel = 0
         web.setOnScrollChangeListener { _, _, y, _, old ->
@@ -205,6 +226,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 (activity.window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(-1, -1))
                 WindowCompat.getInsetsController(activity.window, view).hide(WindowInsetsCompat.Type.systemBars())
                 fullscreen = view
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 fullscreenDone = callback
             }
             override fun onHideCustomView() = exitFullscreen()

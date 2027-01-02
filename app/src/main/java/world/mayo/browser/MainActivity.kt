@@ -128,6 +128,7 @@ fun Browser(vm: BrowserViewModel) {
         if (panel != null && store.anim) { appear.snapTo(0f); appear.animateTo(1f) } else appear.snapTo(1f)
     }
 
+    LaunchedEffect(vm.videoRequest) { if (vm.videoRequest > 0) panel = "videos" }
     var typing by remember { mutableStateOf(false) }
     var barPx by remember { mutableIntStateOf(0) }
     val onPage = !tab.home && panel == null && !full
