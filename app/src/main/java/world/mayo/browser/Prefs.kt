@@ -87,6 +87,7 @@ fun SettingsHub(s: Store, openFilters: () -> Unit, openLog: () -> Unit, openCent
                 var zoom by remember { mutableFloatStateOf(s.zoom) }
                 Text("Ukuran teks halaman: ${zoom.toInt()}%")
                 Slider(zoom, { zoom = it }, valueRange = 50f..200f, onValueChangeFinished = { s.zoom = zoom })
+                Option("Gunakan native player", "Video MP4/WebM diputar di pemutar app", s.native) { s.native = !s.native }
                 Option("Muat gambar", "Matikan untuk hemat data", s.images) { s.images = !s.images }
                 Option("JavaScript", on = s.js) { s.js = !s.js; s.save() }
                 Option("Cookie pihak ketiga", on = s.cookies3) { s.cookies3 = !s.cookies3 }

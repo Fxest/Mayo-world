@@ -24,8 +24,20 @@ class PlayerActivity : ComponentActivity() {
     private val incognito by lazy { intent.getBooleanExtra("private", false) }
     private val positions by lazy { getSharedPreferences("positions", 0) }
 
+    private var failed = false
+
+    override fun finish() {
+        setResult(RESULT_OK, android.content.Intent().putExtra("position", player?.currentPosition ?: 0L).putExtra("failed", failed))
+        super.finish()
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        title = intent.getStringExtra("title").orEmpty()
+        // Back must go through finish() so the position reaches the page.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = finish()
+        })
         window.applyRefresh(getSharedPreferences("mayo", 0).getInt("hz", 0))
         if (url.isEmpty()) return finish()
         val headers = listOf("User-Agent", "Referer", "Cookie")
@@ -50,7 +62,11 @@ class PlayerActivity : ComponentActivity() {
         root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, 96, 48, 0) })
         setContentView(root)
         p.setMediaItem(MediaItem.fromUri(url))
-        val last = if (incognito) 0L else positions.getLong(url, 0)
+        val handoff = intent.getBooleanExtra("handoff", false)
+        val last = if (handoff) intent.getLongExtra("start", 0) else if (incognito) 0L else positions.getLong(url, 0)
+        if (handoff) p.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true; finish() }
+        })
         if (last > 0) p.seekTo(last)
         p.prepare()
         p.play()

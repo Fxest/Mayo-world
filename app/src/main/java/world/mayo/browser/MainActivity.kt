@@ -1,6 +1,8 @@
 package world.mayo.browser
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
@@ -137,6 +139,16 @@ fun Browser(vm: BrowserViewModel) {
             confirmButton = { TextButton({ vm.finishPicker(true) }) { Text("Sembunyikan") } },
             dismissButton = { TextButton({ vm.finishPicker(false) }) { Text("Batal") } }
         )
+    }
+    val player = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        vm.finishNative(result.data?.getLongExtra("position", 0) ?: 0, result.data?.getBooleanExtra("failed", false) ?: false)
+    }
+    LaunchedEffect(vm.nativeRequest) {
+        val r = vm.nativeRequest ?: return@LaunchedEffect
+        val intent = Intent(context, PlayerActivity::class.java).putExtra("url", r.url).putExtra("title", r.title)
+            .putExtra("private", r.incognito).putExtra("handoff", true).putExtra("start", (r.seconds * 1000).toLong())
+        r.headers.forEach { (k, v) -> intent.putExtra(k, v) }
+        runCatching { player.launch(intent) }.onFailure { vm.finishNative(0, true) }
     }
     LaunchedEffect(vm.videoRequest) { if (vm.videoRequest > 0) panel = "videos" }
     var typing by remember { mutableStateOf(false) }

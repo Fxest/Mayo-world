@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import world.mayo.browser.adblock.*
+import world.mayo.browser.video.*
 import androidx.webkit.*
 
 class Pending(val name: String, val start: (String) -> Unit)
@@ -147,21 +148,34 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         if (result.startsWith("\"rgb") && n.size >= 3) tab.color = androidx.compose.ui.graphics.Color(n[0], n[1], n[2])
     }
 
+    var nativeRequest by mutableStateOf<VideoRequest?>(null)
+    private var reply: JavaScriptReplyProxy? = null
+
     private fun addPlayer(web: WebView, tab: Tab) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
-        // Any page can post here, so a message only lists a video; playing or saving it still takes a tap.
-        WebViewCompat.addWebMessageListener(web, "mayoVideo", setOf("*")) { _, message, _, _, _ ->
+        WebViewCompat.addWebMessageListener(web, "NativeVideoBridge", setOf("*")) { _, message, origin, _, proxy ->
             val json = runCatching { org.json.JSONObject(message.data ?: "") }.getOrNull() ?: return@addWebMessageListener
-            val src = json.optString("src")
-            if (src.startsWith("http") && src !in tab.videos && tab.videos.size < 30) tab.videos.add(src)
-            if (json.optBoolean("open")) {
-                if (tab.videos.isEmpty()) Toast.makeText(getApplication(), "Video ini tidak punya alamat yang bisa diputar ulang atau diunduh", Toast.LENGTH_LONG).show()
-                else { exitFullscreen(); videoRequest++ }
-            }
+            val url = json.optString("url")
+            if (url.startsWith("http") && url !in tab.videos && tab.videos.size < 30) tab.videos.add(url)
+            // Anything refused here simply keeps playing in the site's own player.
+            if (json.optString("type") != "play" || !store.native || tab !== current || nativeRequest != null ||
+                !isPlayable(url, json.optString("mimeType"))) return@addWebMessageListener
+            reply = proxy
+            proxy.postMessage("{\"type\":\"pause\"}")
+            exitFullscreen()
+            nativeRequest = VideoRequest(url, json.optString("title").take(200), json.optDouble("currentTime", 0.0),
+                headers(tab, url) + ("Referer" to "$origin/"), tab.incognito)
         }
-        val script = getApplication<Application>().assets.open("player.js").bufferedReader().use { it.readText() }
+        val script = getApplication<Application>().assets.open("detector.js").bufferedReader().use { it.readText() }
         WebViewCompat.addDocumentStartJavaScript(web, script, setOf("*"))
+    }
+
+    /** Hands the position back to the page; after a failure the page resumes playing. */
+    fun finishNative(positionMs: Long, failed: Boolean) {
+        nativeRequest = null
+        runCatching { reply?.postMessage("{\"type\":\"return\",\"position\":${positionMs / 1000.0},\"failed\":$failed}") }
+        reply = null
     }
 
     private fun blockedResponse(type: Type): WebResourceResponse {
